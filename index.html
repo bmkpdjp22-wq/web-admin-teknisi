@@ -1,0 +1,2198 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Keluhan & Work Order</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } } }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    /* semua isi tabel (header & sel) rata tengah */
+    #wrapK th, #wrapK td, #wrapL th, #wrapL td, #wrapP th, #wrapP td { text-align: center; vertical-align: middle; }
+    #wrapK td.ext-cell { min-width: 150px; font-size: 0.875rem; font-weight: 500; letter-spacing: 0.02em; }
+    .field { width: 100%; padding: 0.625rem; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 0.75rem; font-size: 0.875rem; outline: none; }
+    .field:focus { background: #fff; box-shadow: 0 0 0 2px #3b82f6; border-color: #3b82f6; }
+    .field[readonly] { background: #f1f5f9; color: #475569; }
+    .tabbtn { padding: 0.5rem 1rem; font-size: 0.875rem; font-weight: 600; background: #fff; color: #475569; }
+    .pek-item { display: flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.5rem; border-radius: 0.5rem; font-size: 0.875rem; color: #334155; cursor: pointer; transition: background .15s; }
+    .pek-item:hover { background: #eff6ff; }
+    .pek-item:has(input:checked) { background: #dbeafe; color: #1e40af; font-weight: 600; }
+    .pek-item.is-hidden { display: none; }
+    .sec-title { display: flex; align-items: center; gap: 0.5rem; font-size: 0.6875rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #64748b; margin-bottom: 0.75rem; }
+    .sec-title i { color: #2563eb; }
+    .step { display: inline-flex; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; border-radius: 9999px; background: #2563eb; color: #fff; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0; }
+    .form-sec { border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1.25rem; background: #fff; }
+    .form-sec + .form-sec { margin-top: 1.25rem; }
+    #woHint:empty { display: none; }
+    .lbl { display: block; font-size: 0.75rem; font-weight: 600; color: #475569; margin-bottom: 0.25rem; }
+  </style>
+  <script>
+// ===== ISI DENGAN URL WEB APP APPS SCRIPT (berakhiran /exec) =====
+const API_URL = 'https://script.google.com/macros/s/AKfycbzhvjtMGsBHmcC4bDWq100dZYiScoTbwlGhg_oasmwxv0Hb7xoBUL5tsijsEs6OVu5wyg/exec';
+
+(function () {
+  var KEY = 'keluhan_password';
+  function getPassword() {
+    var p = sessionStorage.getItem(KEY);
+    if (!p) {
+      p = window.prompt('Masukkan kata sandi:') || '';
+      if (p) sessionStorage.setItem(KEY, p);
+    }
+    return p;
+  }
+  function runner(ok, fail) {
+    return new Proxy({}, {
+      get: function (_, name) {
+        if (name === 'withSuccessHandler') return function (f) { return runner(f, fail); };
+        if (name === 'withFailureHandler') return function (f) { return runner(ok, f); };
+        return function () {
+          var args = Array.prototype.slice.call(arguments);
+          var password = getPassword();
+          fetch(API_URL, {
+            method: 'POST',
+            // text/plain agar tidak kena preflight CORS di Apps Script
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ password: password, fn: name, args: args })
+          })
+            .then(function (r) {
+              return r.json().catch(function () { throw new Error('Respons tidak valid. Cek API_URL dan akses "Anyone".'); });
+            })
+            .then(function (body) {
+              if (body.auth && sessionStorage.getItem(KEY) === password) sessionStorage.removeItem(KEY);
+              if (!body.ok) throw new Error(body.error || 'Permintaan gagal');
+              return body.result;
+            })
+            .then(
+              function (result) { if (ok) ok(result); },
+              function (err) { if (fail) fail(err); else console.error(err); }
+            );
+        };
+      }
+    });
+  }
+  window.google = { script: {} };
+  Object.defineProperty(window.google.script, 'run', { get: function () { return runner(); } });
+})();
+  </script>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased min-h-screen">
+
+  <!-- HEADER -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 bg-blue-600 text-white rounded-xl flex items-center justify-center text-lg shadow-md">
+          <i class="fa-solid fa-clipboard-list"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-800 leading-tight">Keluhan & Work Order</h1>
+          <p class="text-xs text-slate-500">Laporan hasil penanganan keluhan dan WO</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <button onclick="openPekerja()" title="Kelola daftar pekerja" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 transition text-sm font-medium flex items-center gap-2">
+          <i class="fa-solid fa-users-gear"></i><span class="hidden sm:inline">Kelola Pekerja</span>
+        </button>
+        <button onclick="refreshData()" title="Refresh data" class="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 transition">
+          <i id="refreshIcon" class="fa-solid fa-arrows-rotate"></i>
+        </button>
+        <div class="hidden sm:block text-right text-xs">
+          <p class="font-medium text-slate-700" id="clockTime">--:--:--</p>
+          <p class="text-slate-400" id="clockDate">---, -- --- ----</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-6 space-y-6">
+
+    <!-- STATISTIK + GRAFIK KOMPLAIN (disembunyikan di tab Non-Keluhan) -->
+    <div id="secDash" class="space-y-6">
+    <!-- STATISTIK KOMPLAIN MASUK -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Komplain Hari Ini</p>
+          <h3 id="statToday" class="text-2xl font-bold text-blue-600 mt-1">0</h3>
+          <p id="lblToday" class="text-xs text-slate-400 mt-1">-</p>
+        </div>
+        <div class="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center text-xl"><i class="fa-solid fa-calendar-day"></i></div>
+      </div>
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Komplain Minggu Ini</p>
+          <h3 id="statWeek" class="text-2xl font-bold text-violet-600 mt-1">0</h3>
+          <p id="lblWeek" class="text-xs text-slate-400 mt-1">-</p>
+        </div>
+        <div class="w-12 h-12 bg-violet-50 text-violet-600 rounded-2xl flex items-center justify-center text-xl"><i class="fa-solid fa-calendar-week"></i></div>
+      </div>
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Komplain Bulan Ini</p>
+          <h3 id="statMonth" class="text-2xl font-bold text-amber-600 mt-1">0</h3>
+          <p id="lblMonth" class="text-xs text-slate-400 mt-1">-</p>
+        </div>
+        <div class="w-12 h-12 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center text-xl"><i class="fa-solid fa-calendar-days"></i></div>
+      </div>
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Komplain Tahun Ini</p>
+          <h3 id="statYear" class="text-2xl font-bold text-emerald-600 mt-1">0</h3>
+          <p id="lblYear" class="text-xs text-slate-400 mt-1">-</p>
+        </div>
+        <div class="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center text-xl"><i class="fa-solid fa-chart-column"></i></div>
+      </div>
+    </section>
+
+    <!-- GRAFIK KOMPLAIN -->
+    <section class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-chart-pie text-blue-600"></i>Grafik Komplain
+          </h2>
+          <p id="chInfo" class="text-xs text-slate-500">Memuat data...</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex rounded-xl border border-slate-300 overflow-hidden text-sm">
+            <button type="button" data-mode="today" onclick="setChartMode('today')" class="chmode px-4 py-2 font-medium">Hari Ini</button>
+            <button type="button" data-mode="date" onclick="setChartMode('date')" class="chmode px-4 py-2 font-medium border-l border-slate-300">Rentang Tanggal</button>
+            <button type="button" data-mode="month" onclick="setChartMode('month')" class="chmode px-4 py-2 font-medium border-l border-slate-300">Bulan</button>
+          </div>
+          <div id="chRange" class="hidden">
+            <div class="flex items-center gap-2 text-sm">
+              <input type="date" id="chFrom" onchange="renderCharts()" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 outline-none focus:bg-white" title="Dari tanggal">
+              <span class="text-slate-400">s/d</span>
+              <input type="date" id="chTo" onchange="renderCharts()" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 outline-none focus:bg-white" title="Sampai tanggal">
+            </div>
+          </div>
+          <input type="month" id="chMonth" onchange="renderCharts()" class="hidden bg-slate-50 border border-slate-300 rounded-xl text-sm px-3 py-2 outline-none focus:bg-white" title="Pilih bulan">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <!-- PIE -->
+        <div class="border border-slate-200 rounded-2xl p-4">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-800">Komplain Terbanyak</h3>
+              <p id="pieTotal" class="text-xs text-slate-400">-</p>
+            </div>
+            <select id="chGroup" onchange="renderCharts()" class="bg-slate-50 border border-slate-300 rounded-xl text-xs px-3 py-2 outline-none focus:bg-white" title="Kelompokkan berdasarkan">
+              <option value="jenis">Per Jenis Pekerjaan</option>
+              <option value="gedung">Per Gedung</option>
+              <option value="lokasi">Per Detail Lokasi</option>
+              <option value="bagian">Per Bagian</option>
+              <option value="sumber">Per Sumber</option>
+              <option value="pj">Per Penanggung Jawab</option>
+              <option value="kep">Per Kepentingan</option>
+            </select>
+          </div>
+          <div class="flex flex-col sm:flex-row items-center gap-5">
+            <div class="relative w-56 h-56 shrink-0">
+              <canvas id="cvPie"></canvas>
+              <div id="pieEmpty" class="hidden absolute inset-0 flex items-center justify-center text-center text-xs text-slate-400 px-4">Tidak ada komplain pada periode ini</div>
+            </div>
+            <ul id="pieLegend" class="w-full text-xs space-y-1.5"></ul>
+          </div>
+          <p id="pieNote" class="text-xs text-slate-600 mt-3"></p>
+        </div>
+
+        <!-- BAR -->
+        <div class="border border-slate-200 rounded-2xl p-4">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 id="barTitle" class="text-sm font-bold text-slate-800">Komplain per hari</h3>
+              <p id="barTotal" class="text-xs text-slate-400">-</p>
+            </div>
+            <select id="chBarView" onchange="renderCharts()" class="bg-slate-50 border border-slate-300 rounded-xl text-xs px-3 py-2 outline-none focus:bg-white" title="Jenis grafik batang">
+              <option value="harian">Per hari (bulan terpilih)</option>
+              <option value="bulanan">Per bulan (tahun terpilih)</option>
+              <option value="pj">Per penanggung jawab</option>
+            </select>
+          </div>
+          <div class="relative h-64">
+            <canvas id="cvBar"></canvas>
+            <div id="barEmpty" class="hidden absolute inset-0 flex items-center justify-center text-center text-xs text-slate-400 px-4">Tidak ada komplain pada periode ini</div>
+          </div>
+          <p id="barNote" class="text-xs text-slate-600 mt-3"></p>
+        </div>
+      </div>
+    </section>
+
+    </div>
+
+    <div id="secFormK">
+    <!-- FORM INPUT / EDIT -->
+    <section id="formCard" class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 pb-4 mb-4 border-b border-slate-100">
+        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+          <i id="formIcon" class="fa-solid fa-pen-to-square text-blue-600"></i><span id="formTitle">Input Keluhan Baru</span>
+        </h2>
+        <span id="targetSheet" class="text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-100 text-slate-500 self-start md:self-auto">
+          Menentukan sheet tujuan...
+        </span>
+      </div>
+
+      <form id="formKeluhan" onsubmit="handleSubmitK(event)" class="space-y-4">
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="lbl" for="fNoWo">Nomor WO <span class="font-normal text-slate-400">(opsional)</span></label>
+            <input type="text" id="fNoWo" autocomplete="off" maxlength="20" placeholder="Cth: 125 atau 12-4" class="field font-mono">
+            <p class="text-[11px] text-slate-400 mt-1">Boleh dikosongkan; teknisi bisa membuatnya nanti.</p>
+          </div>
+        </div>
+
+        <!-- Baris 1: waktu + identitas pelapor -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <div class="flex items-center justify-between">
+              <label class="lbl" for="fWaktu">Waktu *</label>
+              <button type="button" onclick="setWaktuSekarang('keluhan')" class="text-xs text-blue-600 hover:underline mb-1">Sekarang</button>
+            </div>
+            <input type="datetime-local" id="fWaktu" required class="field" onchange="onWaktuChange('keluhan')">
+          </div>
+          <div>
+            <label class="lbl" for="fPelapor">Pelapor</label>
+            <input type="text" id="fPelapor" list="dlPelapor" autocomplete="off" placeholder="Cth: Inka" class="field">
+            <datalist id="dlPelapor"></datalist>
+          </div>
+          <div>
+            <label class="lbl" for="fBagian">Bagian *</label>
+            <input type="text" id="fBagian" list="dlBagian" required autocomplete="off" placeholder="Cth: Bagian Umum / Direktorat ..." class="field">
+            <datalist id="dlBagian"></datalist>
+          </div>
+        </div>
+
+        <!-- Baris 2: ekstensi + lokasi (gedung & detail) -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="lbl" for="fExt">Nomor Ekstensi (Ext) Pelapor</label>
+            <input type="text" id="fExt" inputmode="tel" autocomplete="off" maxlength="30" placeholder="Cth: 1234" class="field">
+            <p class="text-[11px] text-slate-400 mt-1">Agar teknisi mudah menghubungi pelapor.</p>
+          </div>
+          <div>
+            <label class="lbl" for="fGedung">Gedung *</label>
+            <select id="fGedung" required class="field" onchange="toggleLain('fGedung')"><option value="">-- Pilih --</option></select>
+            <input type="text" id="fGedungLain" class="field mt-2 hidden" placeholder="Tulis nama gedung / area">
+          </div>
+          <div>
+            <label class="lbl" for="fLokasi">Detail Lokasi / Lantai *</label>
+            <input type="text" id="fLokasi" required list="dlLokasi" autocomplete="off" placeholder="Cth: Lt. 3 Ruang Rapat" class="field">
+            <datalist id="dlLokasi"></datalist>
+          </div>
+        </div>
+
+        <!-- Baris 3: uraian + jenis pekerjaan -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="md:col-span-2">
+            <label class="lbl" for="fUraian">Uraian Keluhan *</label>
+            <textarea id="fUraian" rows="3" required placeholder="Cth: Lampu mati di koridor 1 pcs (bulb+fitting)" class="field"></textarea>
+          </div>
+          <div>
+            <label class="lbl" for="fJenis">Jenis Pekerjaan *</label>
+            <select id="fJenis" required class="field" onchange="toggleLain('fJenis')"><option value="">-- Pilih --</option></select>
+            <input type="text" id="fJenisLain" class="field mt-2 hidden" placeholder="Tulis jenis pekerjaan">
+          </div>
+        </div>
+
+        <!-- Baris 4: sumber, penanggung jawab, keterangan -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="lbl" for="fSumber">Sumber</label>
+            <select id="fSumber" class="field" onchange="toggleLain('fSumber')"></select>
+            <input type="text" id="fSumberLain" class="field mt-2 hidden" placeholder="Tulis sumber">
+          </div>
+          <div>
+            <label class="lbl" for="fPj">Penanggung Jawab <span class="font-normal text-slate-400">(opsional, bisa diisi teknisi)</span></label>
+            <select id="fPj" class="field" onchange="toggleLain('fPj')"><option value="">-- Pilih --</option></select>
+            <input type="text" id="fPjLain" class="field mt-2 hidden" placeholder="Tulis nama penanggung jawab">
+            <p class="text-[11px] text-slate-400 mt-1">Kosongkan bila belum ditentukan; terisi saat teknisi menyimpan tindak lanjut.</p>
+          </div>
+          <div>
+            <label class="lbl" for="fKet">Keterangan</label>
+            <input type="text" id="fKet" value="Progres" list="dlKet" autocomplete="off" class="field">
+            <datalist id="dlKet"></datalist>
+            <div class="flex flex-wrap gap-1.5 mt-2" id="chipKet"></div>
+          </div>
+        </div>
+
+        <!-- KEPENTINGAN -->
+        <div>
+          <span class="lbl">Kepentingan *</span>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" id="grpKepentingan">
+            <div>
+              <input type="radio" name="kepentingan" id="kepMendesak" value="Mendesak" class="peer sr-only">
+              <label for="kepMendesak" class="flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-slate-200 bg-white text-sm font-semibold text-slate-600 cursor-pointer transition hover:border-rose-300 peer-checked:bg-rose-600 peer-checked:border-rose-600 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-rose-400">
+                <i class="fa-solid fa-triangle-exclamation"></i> Mendesak
+              </label>
+            </div>
+            <div>
+              <input type="radio" name="kepentingan" id="kepCukup" value="Cukup Mendesak" class="peer sr-only" checked>
+              <label for="kepCukup" class="flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-slate-200 bg-white text-sm font-semibold text-slate-600 cursor-pointer transition hover:border-amber-300 peer-checked:bg-amber-500 peer-checked:border-amber-500 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-amber-400">
+                <i class="fa-solid fa-clock"></i> Cukup Mendesak
+              </label>
+            </div>
+            <div>
+              <input type="radio" name="kepentingan" id="kepTidak" value="Tidak Mendesak" class="peer sr-only">
+              <label for="kepTidak" class="flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-slate-200 bg-white text-sm font-semibold text-slate-600 cursor-pointer transition hover:border-emerald-300 peer-checked:bg-emerald-600 peer-checked:border-emerald-600 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-400">
+                <i class="fa-solid fa-circle-check"></i> Tidak Mendesak
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row justify-end gap-3 pt-4 border-t border-slate-100">
+          <button type="button" id="btnReset" onclick="resetFormK()" class="px-5 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition">
+            Reset
+          </button>
+          <button type="submit" id="btnSimpan" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm shadow-md transition flex items-center justify-center gap-2">
+            <i class="fa-solid fa-floppy-disk"></i><span>Simpan Keluhan</span>
+          </button>
+        </div>
+      </form>
+    </section>
+    </div>
+
+    <!-- FORM LAPORAN PEKERJAAN -->
+    <div id="secFormL" class="hidden">
+    <section id="formCardL" class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 pb-4 mb-4 border-b border-slate-100">
+        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+          <i id="formIconL" class="fa-solid fa-screwdriver-wrench text-blue-600"></i><span id="formTitleL">Input Laporan Pekerjaan</span>
+        </h2>
+        <span id="targetSheetL" class="text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-100 text-slate-500 self-start md:self-auto">
+          Menentukan sheet tujuan...
+        </span>
+      </div>
+
+      <form id="formLaporan" onsubmit="handleSubmitL(event)">
+
+        <!-- 1. Data WO -->
+        <div class="form-sec">
+          <div class="sec-title"><span class="step">1</span>Pilih Work Order</div>
+          <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
+            <div class="lg:col-span-3">
+              <label class="lbl" for="fWoCari">Nomor WO</label>
+              <input type="hidden" id="fWo">
+              <div class="border border-slate-300 rounded-xl bg-slate-50 overflow-hidden" id="woBox">
+                <div class="relative border-b border-slate-200 bg-white">
+                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                  <input type="text" id="fWoCari" oninput="renderWoList()" onkeydown="onWoKey(event)" autocomplete="off" placeholder="Cari nomor WO / uraian / lokasi..." class="w-full pl-8 pr-28 py-2.5 text-sm outline-none bg-transparent">
+                  <span id="woPicked" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-blue-600"></span>
+                </div>
+                <div id="woList" class="p-1.5 h-44 overflow-auto"></div>
+              </div>
+            </div>
+            <div class="lg:col-span-2 flex flex-col gap-4">
+              <div>
+                <div class="flex items-center justify-between">
+                  <label class="lbl" for="fTs">Time Stamp *</label>
+                  <button type="button" onclick="setWaktuSekarang('laporan')" class="text-xs font-semibold text-blue-600 hover:underline mb-1"><i class="fa-regular fa-clock mr-1"></i>Sekarang</button>
+                </div>
+                <input type="datetime-local" id="fTs" required class="field" onchange="onWaktuChange('laporan')">
+              </div>
+              <div>
+                <label class="lbl" for="fLokL">Lokasi *</label>
+                <input type="text" id="fLokL" required list="dlLokasiGab" autocomplete="off" placeholder="Terisi otomatis: Gedung - Detail Lokasi" class="field">
+                <datalist id="dlLokasiGab"></datalist>
+              </div>
+              <p id="woHint" class="text-xs text-slate-600 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Uraian pekerjaan -->
+        <div class="form-sec">
+          <div class="sec-title"><span class="step">2</span>Uraian Pekerjaan</div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div>
+              <label class="lbl" for="fKel">Keluhan *</label>
+              <textarea id="fKel" rows="3" required placeholder="Keluhan yang ditangani (terisi otomatis bila memilih Nomor WO)" class="field resize-none"></textarea>
+            </div>
+            <div>
+              <label class="lbl" for="fTin">Tindak Lanjut *</label>
+              <textarea id="fTin" rows="3" required placeholder="Cth: Penggantian bulb lampu 1 pcs, sudah normal" class="field resize-none"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Penugasan -->
+        <div class="form-sec">
+          <div class="sec-title"><span class="step">3</span>Penugasan &amp; Status</div>
+          <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
+            <div class="lg:col-span-3">
+              <div class="flex items-center justify-between mb-1">
+                <label class="lbl !mb-0" for="fPekCari">Nama Pekerja * <span class="font-normal text-slate-400">(boleh lebih dari satu)</span></label>
+                <button type="button" onclick="openPekerja()" class="text-xs font-semibold text-blue-600 hover:underline whitespace-nowrap"><i class="fa-solid fa-users-gear mr-1"></i>Kelola</button>
+              </div>
+              <div class="border border-slate-300 rounded-xl bg-slate-50 overflow-hidden">
+                <div class="relative border-b border-slate-200 bg-white">
+                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                  <input type="text" id="fPekCari" oninput="filterPek()" onkeydown="if(event.key==='Enter')event.preventDefault()" autocomplete="off" placeholder="Cari nama pekerja..." class="w-full pl-8 pr-24 py-2 text-sm outline-none bg-transparent">
+                  <span id="fPekCount" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">0 dipilih</span>
+                </div>
+                <div id="fPekBox" class="grid grid-cols-1 sm:grid-cols-2 gap-1 p-2 max-h-44 overflow-auto"></div>
+              </div>
+            </div>
+            <div class="lg:col-span-2">
+              <label class="lbl" for="fStatus">Status WO <span class="font-normal text-slate-400">(diperbarui ke Daftar Keluhan)</span></label>
+              <select id="fStatus" class="field">
+                <option value="Selesai (timestamp)">Selesai + tanggal & jam (sesuai Time Stamp)</option>
+                <option value="Selesai">Selesai</option>
+                <option value="Sedang Dikerjakan">Sedang Dikerjakan</option>
+                <option value="Belum Dikerjakan">Belum Dikerjakan</option>
+                <option value="">Jangan ubah status</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row justify-end gap-3 pt-5 mt-5 border-t border-slate-100">
+          <button type="button" id="btnResetL" onclick="resetFormL()" class="px-5 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition">Reset</button>
+          <button type="submit" id="btnSimpanL" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm shadow-md transition flex items-center justify-center gap-2">
+            <i class="fa-solid fa-floppy-disk"></i><span>Simpan Laporan</span>
+          </button>
+        </div>
+      </form>
+    </section>
+    </div>
+
+    <!-- DAFTAR: Daftar Keluhan / Laporan Pekerjaan / Daftar Non-Keluhan (PM) -->
+    <section class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div class="inline-flex rounded-xl border border-slate-300 overflow-hidden self-start flex-wrap">
+          <button type="button" data-tab="keluhan" onclick="setTab('keluhan')" class="tabbtn"><i class="fa-solid fa-clipboard-list mr-2"></i>Daftar Keluhan</button>
+          <button type="button" data-tab="laporan" onclick="setTab('laporan')" class="tabbtn"><i class="fa-solid fa-screwdriver-wrench mr-2"></i>Laporan Pekerjaan</button>
+          <button type="button" data-tab="pm" onclick="setTab('pm')" class="tabbtn"><i class="fa-solid fa-calendar-check mr-2"></i>Daftar Non-Keluhan</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="btnAddPm" onclick="openPm()" class="hidden px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold transition items-center gap-2">
+            <i class="fa-solid fa-plus"></i>Tambah PM
+          </button>
+          <button type="button" onclick="openSheet()" class="px-4 py-2 border border-slate-300 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 transition flex items-center gap-2" title="Buka spreadsheet sumber data">
+            <i class="fa-solid fa-table text-emerald-600"></i>Buka Spreadsheet
+          </button>
+          <button type="button" onclick="openExport()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold transition flex items-center gap-2">
+            <i class="fa-solid fa-file-export"></i>Export Laporan
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div>
+          <h2 id="listTitle" class="text-base font-bold text-slate-800">Daftar Keluhan</h2>
+          <p id="listInfo" class="text-xs text-slate-500">Memuat data...</p>
+          <p id="listWarn" class="hidden text-xs text-amber-600 mt-1"></p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-2 text-sm">
+            <input type="date" id="tglDari" onchange="onRangeChange()" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 outline-none focus:bg-white" title="Dari tanggal">
+            <span class="text-slate-400">s/d</span>
+            <input type="date" id="tglSampai" onchange="onRangeChange()" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 outline-none focus:bg-white" title="Sampai tanggal">
+          </div>
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input type="text" id="cari" oninput="resetPaging()" placeholder="Cari uraian, bagian, lokasi, pelapor..." class="pl-8 pr-3 py-2 w-64 bg-slate-50 border border-slate-300 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-blue-500">
+          </div>
+          <select id="filterKep" onchange="resetPaging()" class="bg-slate-50 border border-slate-300 rounded-xl text-sm px-3 py-2 outline-none focus:bg-white">
+            <option value="">Semua Kepentingan</option>
+            <option value="Mendesak">Mendesak</option>
+            <option value="Cukup Mendesak">Cukup Mendesak</option>
+            <option value="Tidak Mendesak">Tidak Mendesak</option>
+          </select>
+          <select id="filterJenis" onchange="resetPaging()" class="bg-slate-50 border border-slate-300 rounded-xl text-sm px-3 py-2 outline-none focus:bg-white" title="Filter jenis pekerjaan">
+            <option value="">Semua Jenis Pekerjaan</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="wrapK" class="overflow-auto max-h-[32rem] border border-slate-200 rounded-xl">
+        <table class="w-full text-left border-collapse min-w-[1350px]">
+          <thead class="sticky top-0 z-10">
+            <tr class="bg-blue-100 text-xs font-semibold text-slate-700 uppercase">
+              <th class="py-2.5 px-3">No</th>
+              <th class="py-2.5 px-3">No WO</th>
+              <th class="py-2.5 px-3">Waktu</th>
+              <th class="py-2.5 px-3">Pelapor</th>
+              <th class="py-2.5 px-3">Bagian</th>
+              <th class="py-2.5 px-3">Ext</th>
+              <th class="py-2.5 px-3">Uraian</th>
+              <th class="py-2.5 px-3">Jenis Pekerjaan</th>
+              <th class="py-2.5 px-3">Gedung</th>
+              <th class="py-2.5 px-3">Detail Lokasi</th>
+              <th class="py-2.5 px-3">Sumber</th>
+              <th class="py-2.5 px-3">Penanggung Jawab</th>
+              <th class="py-2.5 px-3">Keterangan</th>
+              <th class="py-2.5 px-3 text-center">Kepentingan</th>
+              <th class="py-2.5 px-3 text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tblK" class="text-xs divide-y divide-slate-100">
+            <tr><td colspan="15" class="py-8 text-center text-slate-400">Memuat data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="wrapL" class="hidden overflow-auto max-h-[32rem] border border-slate-200 rounded-xl">
+        <table class="w-full text-left border-collapse min-w-[1350px]">
+          <thead class="sticky top-0 z-10">
+            <tr class="bg-blue-100 text-xs font-semibold text-slate-700 uppercase">
+              <th class="py-2.5 px-3">Time Stamp</th>
+              <th class="py-2.5 px-3">Nomor WO</th>
+              <th class="py-2.5 px-3">Pelapor (Ext)</th>
+              <th class="py-2.5 px-3">Bagian</th>
+              <th class="py-2.5 px-3">Keluhan</th>
+              <th class="py-2.5 px-3">Tindak Lanjut</th>
+              <th class="py-2.5 px-3">Jenis Pekerjaan</th>
+              <th class="py-2.5 px-3">Lokasi</th>
+              <th class="py-2.5 px-3">Nama Pekerja</th>
+              <th class="py-2.5 px-3">Keterangan</th>
+              <th class="py-2.5 px-3 text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tblL" class="text-xs divide-y divide-slate-100">
+            <tr><td colspan="11" class="py-8 text-center text-slate-400">Memuat data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- DAFTAR NON-KELUHAN (PM) -->
+      <div id="wrapP" class="hidden overflow-auto max-h-[32rem] border border-slate-200 rounded-xl">
+        <table class="w-full text-left border-collapse min-w-[1250px]">
+          <thead class="sticky top-0 z-10">
+            <tr class="bg-emerald-100 text-xs font-semibold text-slate-700 uppercase">
+              <th class="py-2.5 px-3">Time Stamp</th>
+              <th class="py-2.5 px-3">Nomor</th>
+              <th class="py-2.5 px-3">Uraian Pekerjaan</th>
+              <th class="py-2.5 px-3">Jenis Pekerjaan</th>
+              <th class="py-2.5 px-3">Lokasi/Lantai Gedung</th>
+              <th class="py-2.5 px-3">Lokasi</th>
+              <th class="py-2.5 px-3">Petugas</th>
+              <th class="py-2.5 px-3">Tindak Lanjut</th>
+              <th class="py-2.5 px-3">Keterangan</th>
+              <th class="py-2.5 px-3 text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tblP" class="text-xs divide-y divide-slate-100">
+            <tr><td colspan="10" class="py-8 text-center text-slate-400">Memuat data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="flex items-center justify-between">
+        <p id="pagingInfo" class="text-xs text-slate-500"></p>
+        <button id="btnMore" onclick="showMore()" class="hidden px-4 py-2 border border-slate-300 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-50 transition">
+          Tampilkan lebih banyak
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL HAPUS -->
+  <div id="modalHapus" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center"><i class="fa-solid fa-trash"></i></div>
+        <h3 id="hapusTitle" class="text-base font-bold text-slate-800">Hapus keluhan?</h3>
+      </div>
+      <p id="hapusDesc" class="text-sm text-slate-600">Data berikut akan dihapus dari spreadsheet dan nomor urut akan disusun ulang:</p>
+      <p id="hapusInfo" class="mt-2 text-sm font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl p-3"></p>
+      <div class="flex justify-end gap-3 mt-5">
+        <button onclick="closeDelete()" class="px-4 py-2 border border-slate-300 rounded-xl text-sm text-slate-600 hover:bg-slate-50">Batal</button>
+        <button id="btnHapus" onclick="confirmDelete()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-sm font-semibold">Ya, Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL EXPORT -->
+  <div id="modalExport" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-file-export"></i></div>
+        <div>
+          <h3 class="text-base font-bold text-slate-800">Export Laporan</h3>
+          <p class="text-xs text-slate-500">Unduh sebagai Excel atau buat Google Sheet (sudah termasuk sheet Grafik)</p>
+        </div>
+      </div>
+
+      <div>
+        <span class="lbl">Jenis laporan</span>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" data-ex="jenis" data-v="keluhan" onclick="setExOpt('jenis','keluhan')" class="px-2 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300">Daftar Keluhan</button>
+          <button type="button" data-ex="jenis" data-v="laporan" onclick="setExOpt('jenis','laporan')" class="px-2 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300">Laporan Pekerjaan</button>
+          <button type="button" data-ex="jenis" data-v="pm" onclick="setExOpt('jenis','pm')" class="px-2 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300">Non-Keluhan (PM)</button>
+        </div>
+      </div>
+
+      <div>
+        <span class="lbl">Periode</span>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-ex="mode" data-v="bulan" onclick="setExOpt('mode','bulan')" class="px-3 py-2 text-sm font-medium rounded-lg border border-slate-300">Laporan Bulanan</button>
+          <button type="button" data-ex="mode" data-v="rentang" onclick="setExOpt('mode','rentang')" class="px-3 py-2 text-sm font-medium rounded-lg border border-slate-300">Rentang Tanggal</button>
+        </div>
+        <div id="exBulanWrap" class="mt-3">
+          <input type="month" id="exBulan" class="field" title="Pilih bulan">
+        </div>
+        <div id="exRangeWrap" class="mt-3 hidden">
+          <div class="flex items-center gap-2 text-sm">
+            <input type="date" id="exFrom" class="field" title="Dari tanggal">
+            <span class="text-slate-400">s/d</span>
+            <input type="date" id="exTo" class="field" title="Sampai tanggal">
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <span class="lbl">Format file</span>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-ex="format" data-v="xlsx" onclick="setExOpt('format','xlsx')" class="px-3 py-2 text-sm font-medium rounded-lg border border-slate-300"><i class="fa-solid fa-file-excel mr-1"></i>Excel (.xlsx)</button>
+          <button type="button" data-ex="format" data-v="gsheet" onclick="setExOpt('format','gsheet')" class="px-3 py-2 text-sm font-medium rounded-lg border border-slate-300"><i class="fa-solid fa-table mr-1"></i>Google Sheet</button>
+        </div>
+      </div>
+
+      <div id="exResult"></div>
+
+      <div class="flex justify-end gap-3 pt-2">
+        <button type="button" onclick="closeExport()" class="px-4 py-2 border border-slate-300 rounded-xl text-sm text-slate-600 hover:bg-slate-50">Tutup</button>
+        <button type="button" id="btnExport" onclick="doExport()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold flex items-center gap-2">
+          <i class="fa-solid fa-download"></i><span>Export</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL TAMBAH / EDIT PM (NON-KELUHAN) -->
+  <div id="modalPm" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-xl w-full max-h-[92vh] overflow-auto p-6">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-calendar-check"></i></div>
+        <div>
+          <h3 id="pmTitle" class="text-base font-bold text-slate-800">Tambah Non-Keluhan (PM)</h3>
+          <p id="pmSub" class="text-xs text-slate-500">Nomor dibuat otomatis berurutan (1, 2, 3, ...) dan tidak tercampur dengan nomor WO keluhan.</p>
+        </div>
+      </div>
+      <form onsubmit="submitPm(event)" class="space-y-4">
+        <div id="pmNoWrap" class="hidden">
+          <label class="lbl" for="pmNo">Nomor</label>
+          <input type="text" id="pmNo" readonly class="field font-mono font-semibold">
+        </div>
+        <div><label class="lbl" for="pmUr">Uraian Pekerjaan *</label><textarea id="pmUr" rows="2" required placeholder="Cth: Cek dan bersihkan filter AC" class="field"></textarea></div>
+        <div><label class="lbl" for="pmJenis">Jenis Pekerjaan *</label><input type="text" id="pmJenis" list="dlJenisPm" required autocomplete="off" placeholder="Pilih / ketik jenis pekerjaan" class="field"><datalist id="dlJenisPm"></datalist></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label class="lbl" for="pmGed">Lokasi / Lantai Gedung *</label><input type="text" id="pmGed" list="dlGedungPm" required autocomplete="off" placeholder="Cth: Gedung A Lt 2" class="field"><datalist id="dlGedungPm"></datalist></div>
+          <div><label class="lbl" for="pmLok">Lokasi *</label><input type="text" id="pmLok" required placeholder="Cth: Ruang Server" class="field"></div>
+        </div>
+        <div><label class="lbl" for="pmTin">Tindak Lanjut *</label><textarea id="pmTin" rows="2" required placeholder="Cth: Filter AC dibersihkan, kondisi normal" class="field"></textarea></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="lbl">Petugas * <span class="font-normal text-slate-400">(boleh lebih dari satu)</span></label>
+            <div class="border border-slate-300 rounded-xl bg-slate-50 overflow-hidden">
+              <div class="relative border-b border-slate-200 bg-white">
+                <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[10px]"></i>
+                <input type="text" id="pmPekCari" oninput="filterPmPek()" onkeydown="if(event.key==='Enter')event.preventDefault()" autocomplete="off" placeholder="Cari nama..." class="w-full pl-7 pr-16 py-1.5 text-xs outline-none bg-transparent">
+                <span id="pmPekCount" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">0 dipilih</span>
+              </div>
+              <div id="pmPekBox" class="grid grid-cols-1 gap-0.5 p-1.5 h-36 overflow-auto content-start"></div>
+            </div>
+          </div>
+          <div><label class="lbl" for="pmSt">Keterangan</label><select id="pmSt" class="field"></select></div>
+        </div>
+        <div class="flex justify-end gap-3 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closePm()" class="px-4 py-2 border border-slate-300 rounded-xl text-sm text-slate-600 hover:bg-slate-50">Batal</button>
+          <button type="submit" id="btnPm" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold flex items-center gap-2"><i class="fa-solid fa-plus"></i><span>Tambah PM</span></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL KELOLA PEKERJA -->
+  <div id="modalPekerja" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full max-h-[90vh] overflow-auto p-6 space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center"><i class="fa-solid fa-users-gear"></i></div>
+        <div>
+          <h3 class="text-base font-bold text-slate-800">Kelola Pekerja</h3>
+          <p class="text-xs text-slate-500">Daftar ini menjadi pilihan Nama Pekerja di web ini dan di web teknisi.</p>
+        </div>
+      </div>
+
+      <div class="flex gap-2">
+        <input type="text" id="mpNama" onkeydown="onMpKey(event)" maxlength="40" autocomplete="off" placeholder="Nama pekerja baru (tanpa sapaan), cth: Budi" class="field min-w-0">
+        <button type="button" id="mpBtnTambah" onclick="mpTambah()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold whitespace-nowrap flex items-center gap-2"><i class="fa-solid fa-plus"></i>Tambah</button>
+      </div>
+
+      <div>
+        <p id="mpCount" class="text-xs font-semibold text-slate-600 mb-1.5"></p>
+        <ul id="mpList" class="divide-y divide-slate-100 border border-slate-200 rounded-xl max-h-72 overflow-auto text-sm"></ul>
+        <p class="text-xs text-slate-400 mt-2">Menghapus nama dari daftar tidak mengubah laporan yang sudah tersimpan.</p>
+      </div>
+
+      <div class="flex justify-end pt-1">
+        <button type="button" onclick="closePekerja()" class="px-4 py-2 border border-slate-300 rounded-xl text-sm text-slate-600 hover:bg-slate-50">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    /* ---------- DASAR ---------- */
+    const PAGE_SIZE = 100;
+    const AUTO_MS = 20000;   // jeda pembaruan otomatis (ms). Perkecil/perbesar sesuai kebutuhan.
+    const IDLE_SAVE = '<i class="fa-solid fa-floppy-disk"></i><span>Simpan Keluhan</span>';
+    const IDLE_EDIT = '<i class="fa-solid fa-floppy-disk"></i><span>Simpan Perubahan</span>';
+    const IDLE_SAVE_L = '<i class="fa-solid fa-floppy-disk"></i><span>Simpan Laporan</span>';
+    const IDLE_PM_ADD = '<i class="fa-solid fa-plus"></i><span>Tambah PM</span>';
+    const IDLE_PM_EDIT = '<i class="fa-solid fa-floppy-disk"></i><span>Simpan Perubahan</span>';
+    const blank = () => ({ rows: [], shown: PAGE_SIZE, exists: true, names: [], warning: '' });
+    const S = {
+      tab: 'keluhan',
+      data: { keluhan: blank(), laporan: blank(), pm: blank() },
+      editingK: null, editingL: null, editingPm: null, deleting: null,
+      urls: { keluhan: '', laporan: '', pm: '' },
+      woOpts: [], woLoaded: false, woStale: false, listToken: 0,
+      busy: false, sig: { keluhan: '', laporan: '', pm: '' }, woSig: '', statSig: '', jenisOpts: []
+    };
+    const LIST_FN = { keluhan: 'getKeluhanList', laporan: 'getLaporanList', pm: 'getPmList' };
+    const timers = {};
+    const mockRows = [];   // dipakai kode statistik/grafik mode demo (dibiarkan kosong)
+
+    const hasGAS = () => typeof google !== 'undefined' && google.script && google.script.run;
+    const $ = id => document.getElementById(id);
+    function pad(n) { return String(n).padStart(2, '0'); }
+
+    /** Panggil fungsi Kode.gs dengan penanganan galat seragam. */
+    function call(fn, args, ok, fail) {
+      const failure = fail || (err => showToast('Gagal terhubung: ' + (err && err.message), 'error'));
+      if (!hasGAS()) { failure({ message: 'Buka halaman ini lewat URL web app Apps Script.' }); return; }
+      const r = google.script.run.withSuccessHandler(ok).withFailureHandler(failure);
+      r[fn].apply(r, args);
+    }
+
+    function esc(v) {
+      return String(v === undefined || v === null ? '' : v)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    /** Nilai "-" (kosong default di sheet) ditampilkan kosong pada form. */
+    const dash = v => (String(v || '').trim() === '-' ? '' : String(v || ''));
+
+    function nowLocalValue() {
+      const d = new Date();
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function setWaktuSekarang(jenis) {
+      $(jenis === 'laporan' ? 'fTs' : 'fWaktu').value = nowLocalValue();
+      onWaktuChange(jenis);
+    }
+
+    function onWaktuChange(jenis) {
+      clearTimeout(timers[jenis]);
+      timers[jenis] = setTimeout(() => updateTarget(jenis), 300);
+    }
+
+    function setBadge(id, text, kind) {
+      const cls = { ok: 'bg-emerald-100 text-emerald-700', new: 'bg-amber-100 text-amber-700', idle: 'bg-slate-100 text-slate-500' };
+      const el = $(id);
+      el.className = 'text-xs font-semibold px-3 py-1.5 rounded-full self-start md:self-auto ' + (cls[kind] || cls.idle);
+      el.innerHTML = text;
+    }
+
+    function updateTarget(jenis) {
+      const K = jenis !== 'laporan';
+      const w = $(K ? 'fWaktu' : 'fTs').value;
+      const badge = K ? 'targetSheet' : 'targetSheetL';
+      if (!w) { setBadge(badge, 'Pilih waktu untuk menentukan sheet', 'idle'); return; }
+      const verb = (K ? S.editingK : S.editingL) ? 'Diubah di sheet' : 'Dicatat di sheet';
+      call('previewSheet', [w, jenis], res => {
+        if (!res.success) { setBadge(badge, `<i class="fa-solid fa-triangle-exclamation mr-1"></i> ${esc(res.message)}`, 'new'); return; }
+        if (res.exists && res.valid === false) {
+          setBadge(badge, `<i class="fa-solid fa-triangle-exclamation mr-1"></i> Judul kolom sheet "${esc(res.name)}" tidak sesuai`, 'new');
+        } else if (res.exists) {
+          setBadge(badge, `<i class="fa-solid fa-table mr-1"></i> ${verb}: ${esc(res.name)}`, 'ok');
+        } else {
+          setBadge(badge, `<i class="fa-solid fa-circle-plus mr-1"></i> Sheet "${esc(res.name)}" belum ada, akan dibuat otomatis`, 'new');
+        }
+      }, () => setBadge(badge, 'Sheet tujuan belum dapat dicek', 'idle'));
+    }
+
+    /* ---------- JAM ---------- */
+    function startClock() {
+      const update = () => {
+        const now = new Date();
+        $('clockTime').innerText = now.toLocaleTimeString('id-ID');
+        $('clockDate').innerText = now.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+      };
+      update();
+      setInterval(update, 1000);
+    }
+
+    /* ---------- STATISTIK ---------- */
+    function applyStats(res) {
+      const s = res.stat, l = res.labels;
+      $('statToday').innerText = s.today;  $('lblToday').innerText = l.today;
+      $('statWeek').innerText = s.week;    $('lblWeek').innerText = l.week;
+      $('statMonth').innerText = s.month;  $('lblMonth').innerText = l.month;
+      $('statYear').innerText = s.year;    $('lblYear').innerText = l.year;
+    }
+
+    function loadStats() {
+      if (hasGAS()) {
+        google.script.run
+          .withSuccessHandler(res => {
+            if (!res.success) return;
+            applyStats(res);
+            const sig = JSON.stringify(res.stat);
+            if (S.statSig && sig !== S.statSig) { CH.cache = {}; renderCharts(); }   // ada keluhan baru/dihapus: grafik ikut diperbarui
+            S.statSig = sig;
+          })
+          .getStats(nowLocalValue().slice(0, 10));
+      } else {
+        // mode demo: hitung dari data yang diinput di halaman ini
+        const today = nowLocalValue().slice(0, 10);
+        const t = new Date(today + 'T00:00:00');
+        const diff = (t.getDay() + 6) % 7;
+        const ws = new Date(t); ws.setDate(t.getDate() - diff);
+        const we = new Date(ws); we.setDate(ws.getDate() + 6);
+        const f = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+        const s = { today: 0, week: 0, month: 0, year: 0 };
+        mockRows.forEach(r => {
+          const d = r._waktu.slice(0, 10);
+          if (d === today) s.today++;
+          if (d >= f(ws) && d <= f(we)) s.week++;
+          if (d.slice(0, 7) === today.slice(0, 7)) s.month++;
+          if (d.slice(0, 4) === today.slice(0, 4)) s.year++;
+        });
+        applyStats({ stat: s, labels: { today: today, week: f(ws).slice(5) + ' - ' + f(we).slice(5), month: today.slice(0, 7), year: today.slice(0, 4) } });
+      }
+    }
+
+    /* ---------- PILIHAN FORM ---------- */
+    const DEMO_OPTIONS = {
+      penanggungJawab: ['Hapiz', 'Indra R', 'Rafi', 'Anjar', 'Sarmili', 'Lainnya'],
+      jenisKerja: ['Elektrik', 'Mekanik', 'Sipil', 'Elektronik', 'Plumbing', 'Kebersihan', 'Operasional', 'Lainnya'],
+      gedung: ['Gd. MM', 'Gd. Bhakti', 'Gd. Cakti', 'Area Luar Gedung', 'Lainnya'],
+      sumber: ['Gr. WA', 'Telefon', 'Lainnya'],
+      keterangan: ['Progres', 'Progres (Schedule)', 'Out of stock', 'Vendor'],
+      lokasi: ['Lt. 3', 'Lt. B1', 'Lobi'],
+      lokasiGabung: ['Gd. MM - Lt. 3', 'Gd. Bhakti - Lt. B1', 'Area Luar Gedung - Lobi'],
+      pelapor: ['Inka'],
+      bagian: ['Bagian Umum']
+    };
+
+    function fillSelect(id, list, placeholder) {
+      const sel = $(id);
+      const keep = sel.value;
+      sel.innerHTML = (placeholder ? `<option value="">${placeholder}</option>` : '') +
+        (list || []).map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+      if (keep) sel.value = keep;
+    }
+
+    function fillDatalist(id, list) {
+      $(id).innerHTML = (list || []).map(v => `<option value="${esc(v)}"></option>`).join('');
+    }
+
+    /** Dropdown filter Jenis Pekerjaan di atas tabel keluhan (nilai terpilih dipertahankan). */
+    function fillFilterJenis(list) {
+      const sel = $('filterJenis');
+      const keep = sel.value;
+      const items = (list || []).filter(v => v !== 'Lainnya');
+      sel.innerHTML = '<option value="">Semua Jenis Pekerjaan</option>' +
+        items.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+      sel.value = items.indexOf(keep) !== -1 ? keep : '';
+    }
+
+    function applyOptions(o) {
+      S.jenisOpts = o.jenisKerja || [];
+      fillSelect('fPj', o.penanggungJawab, '-- Pilih --');
+      fillSelect('fJenis', o.jenisKerja, '-- Pilih --');
+      fillSelect('fGedung', o.gedung, '-- Pilih --');
+      fillSelect('fSumber', o.sumber, '');
+      if (!$('fSumber').value && o.sumber.length) $('fSumber').value = o.sumber[0];
+      fillDatalist('dlLokasi', o.lokasi);
+      // saran untuk kolom Lokasi di form Laporan = "Gedung - Detail Lokasi"; bila belum ada dari server, susun dari Gedung x Detail Lokasi
+      fillDatalist('dlLokasiGab', o.lokasiGabung && o.lokasiGabung.length ? o.lokasiGabung : (o.gedung || []).filter(v => v !== 'Lainnya'));
+      fillDatalist('dlPelapor', o.pelapor);
+      fillDatalist('dlBagian', o.bagian);
+      fillDatalist('dlKet', o.keterangan);
+      fillDatalist('dlJenisPm', (o.jenisKerja || []).filter(v => v !== 'Lainnya'));
+      fillDatalist('dlGedungPm', (o.gedung || []).filter(v => v !== 'Lainnya'));
+      fillFilterJenis(o.jenisKerja);
+      renderChipKet(o.keterangan);
+    }
+
+    function renderChipKet(list) {
+      const chips = (list || []).slice(0, 4).map(v =>
+        `<button type="button" onclick="setKet('${esc(v)}')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs transition">${esc(v)}</button>`
+      );
+      chips.push(`<button type="button" onclick="setKetSelesai()" class="px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-700 text-xs transition">Selesai (jam ini)</button>`);
+      $('chipKet').innerHTML = chips.join('');
+    }
+
+    function setKet(v) { $('fKet').value = v; }
+    function setKetSelesai() {
+      const d = new Date();
+      $('fKet').value = `Selesai ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function loadOptions() {
+      if (hasGAS()) {
+        google.script.run
+          .withSuccessHandler(res => {
+            if (res.success) applyOptions(res.data);
+            else showToast('Gagal memuat pilihan: ' + res.message, 'error');
+          })
+          .withFailureHandler(err => showToast('Gagal terhubung: ' + err.message, 'error'))
+          .getFormOptions();
+      } else {
+        applyOptions(DEMO_OPTIONS);
+      }
+    }
+
+    /* ---------- OPSI "LAINNYA" ---------- */
+    function toggleLain(id) {
+      const lain = $(id + 'Lain');
+      const on = $(id).value === 'Lainnya';
+      lain.classList.toggle('hidden', !on);
+      lain.required = on;
+      if (!on) lain.value = '';
+      else lain.focus();
+    }
+
+    function getSel(id) {
+      const v = $(id).value;
+      return v === 'Lainnya' ? $(id + 'Lain').value.trim() : v;
+    }
+
+    function setSel(id, val) {
+      const sel = $(id);
+      const exists = Array.prototype.some.call(sel.options, o => o.value === val) && val !== 'Lainnya';
+      if (exists || !val) { sel.value = val || ''; toggleLain(id); return; }
+      // nilai di luar daftar -> pilih "Lainnya" dan isi teksnya
+      const hasLain = Array.prototype.some.call(sel.options, o => o.value === 'Lainnya');
+      if (!hasLain) sel.insertAdjacentHTML('beforeend', '<option value="Lainnya">Lainnya</option>');
+      sel.value = 'Lainnya';
+      toggleLain(id);
+      $(id + 'Lain').value = val;
+    }
+
+    /* ---------- FORM KELUHAN ---------- */
+    function setFormModeK(ed) {
+      $('formTitle').innerText = ed ? 'Edit Keluhan No. ' + ed.no + (ed.noWo && ed.noWo !== '-' ? ' (WO ' + ed.noWo + ')' : '') : 'Input Keluhan Baru';
+      $('formIcon').className = ed ? 'fa-solid fa-pen text-amber-600' : 'fa-solid fa-pen-to-square text-blue-600';
+      $('formCard').classList.toggle('ring-2', !!ed);
+      $('formCard').classList.toggle('ring-amber-400', !!ed);
+      $('btnReset').innerText = ed ? 'Batal Edit' : 'Reset';
+      $('btnSimpan').innerHTML = ed ? IDLE_EDIT : IDLE_SAVE;
+    }
+
+    function resetFormK() {
+      S.editingK = null;
+      $('formKeluhan').reset();
+      $('fWaktu').value = nowLocalValue();
+      $('fKet').value = 'Progres';
+      $('kepCukup').checked = true;
+      if ($('fSumber').options.length) $('fSumber').selectedIndex = 0;
+      toggleLain('fPj'); toggleLain('fJenis'); toggleLain('fGedung'); toggleLain('fSumber');
+      setFormModeK(null);
+      updateTarget('keluhan');
+    }
+
+    function editK(row, mk) {
+      const r = S.data.keluhan.rows.find(x => x.row === row && x.monthKey === mk);
+      if (!r) return;
+      S.editingK = { row: r.row, no: r.no, noWo: r.noWo, monthKey: r.monthKey };
+      $('fWaktu').value = r.iso || nowLocalValue();
+      $('fNoWo').value = dash(r.noWo);
+      $('fPelapor').value = dash(r.pelapor);
+      $('fBagian').value = dash(r.bagian);
+      $('fExt').value = dash(r.ext);
+      setSel('fGedung', r.gedung);
+      $('fLokasi').value = r.lokasi;
+      $('fUraian').value = r.uraian;
+      setSel('fJenis', r.jenisKerja);
+      setSel('fSumber', r.sumber || ($('fSumber').options[0] ? $('fSumber').options[0].value : ''));
+      setSel('fPj', dash(r.penanggungJawab));
+      $('fKet').value = r.keterangan;
+      const kep = document.querySelector(`input[name="kepentingan"][value="${r.kepentingan}"]`);
+      if (kep) kep.checked = true;
+      setFormModeK(S.editingK);
+      updateTarget('keluhan');
+      $('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function handleSubmitK(e) {
+      e.preventDefault();
+      const kep = document.querySelector('input[name="kepentingan"]:checked');
+      if (!kep) { showToast('Pilih tingkat kepentingan!', 'error'); return; }
+
+      const data = {
+        waktu: $('fWaktu').value,
+        noWoBaru: $('fNoWo').value.trim(),
+        pelapor: $('fPelapor').value,
+        bagian: $('fBagian').value,
+        ext: $('fExt').value,
+        gedung: getSel('fGedung'),
+        lokasi: $('fLokasi').value,
+        uraian: $('fUraian').value,
+        jenisKerja: getSel('fJenis'),
+        sumber: getSel('fSumber'),
+        penanggungJawab: getSel('fPj'),
+        keterangan: $('fKet').value,
+        kepentingan: kep.value
+      };
+      // Penanggung Jawab opsional: hanya wajib bila memilih "Lainnya" (tulis namanya atau pilih "-- Pilih --")
+      if ($('fPj').value === 'Lainnya' && !data.penanggungJawab) { showToast('Tulis nama penanggung jawab atau pilih "-- Pilih --"!', 'error'); return; }
+      if (!data.jenisKerja) { showToast('Tulis jenis pekerjaan!', 'error'); return; }
+      if (!data.gedung) { showToast('Tulis nama gedung / area!', 'error'); return; }
+      if ($('fSumber').value === 'Lainnya' && !data.sumber) { showToast('Tulis sumber keluhan!', 'error'); return; }
+
+      const ed = S.editingK;
+      if (ed) { data.row = ed.row; data.no = ed.no; data.noWo = ed.noWo; data.monthKey = ed.monthKey; }
+
+      const btn = $('btnSimpan');
+      const idle = ed ? IDLE_EDIT : IDLE_SAVE;
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Menyimpan...</span>';
+
+      call(ed ? 'updateKeluhan' : 'saveKeluhan', [data], res => {
+        btn.disabled = false; btn.innerHTML = idle;
+        if (!res.success) { showToast(res.message, 'error'); return; }
+        showToast(res.message, 'success');
+        resetFormK();
+        afterSave(res, 'keluhan', !!ed);
+      }, err => { btn.disabled = false; btn.innerHTML = idle; showToast('Gagal: ' + err.message, 'error'); });
+    }
+
+    /** Setelah simpan: geser rentang bila data baru di luar rentang, muat ulang daftar, statistik & grafik. */
+    function afterSave(res, jenis, wasEdit) {
+      const from = $('tglDari').value, to = $('tglSampai').value;
+      if (!wasEdit && res.date && (res.date < from || res.date > to) && res.monthKey) setRangeToMonth(res.monthKey);
+      if (jenis === 'keluhan') {
+        S.woStale = true;
+        loadStats(); loadOptions();
+        CH.cache = {}; renderCharts();
+      }
+      if (S.tab === jenis) loadList();
+      else setTab(jenis);
+    }
+
+    /* ---------- NAMA PEKERJA (checkbox, bisa lebih dari satu; disimpan "A, B") ---------- */
+    const PEK = { opts: [] };              // daftar resmi dari sheet "Pekerja" (dikelola lewat menu Kelola Pekerja)
+    const MP = { busy: false, confirm: '' };
+
+    function splitNames(v) {
+      return String(v || '').split(/[,;\n&\/]|\s+dan\s+/i).map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s && s !== '-');
+    }
+
+    function pekerjaChips(v) {
+      return splitNames(v).map(n =>
+        `<span class="inline-block px-2 py-0.5 mr-1 mb-1 rounded-full bg-slate-100 text-slate-700 whitespace-nowrap">${esc(n)}</span>`).join('');
+    }
+
+    function getCheckedPek() {
+      return Array.from(document.querySelectorAll('#fPekBox input[name="pekerja"]:checked')).map(el => el.value);
+    }
+
+    /** Gambar ulang checkbox dari daftar resmi. Nama yang sudah tersimpan di laporan tapi tidak ada di daftar tetap ditampilkan (tercentang) agar tidak hilang. */
+    function renderPekBoxes(selected) {
+      const seen = {}, all = [];
+      const add = n => { const k = n.toLowerCase(); if (!seen[k]) { seen[k] = n; all.push(n); } return seen[k]; };
+      PEK.opts.forEach(add);
+      const sel = {};
+      (selected || []).forEach(n => { sel[add(n).toLowerCase()] = 1; });
+      $('fPekBox').innerHTML = all.length
+        ? all.map(n => `
+          <label class="pek-item" data-name="${esc(n.toLowerCase())}">
+            <input type="checkbox" name="pekerja" value="${esc(n)}" ${sel[n.toLowerCase()] ? 'checked' : ''} onchange="updatePekCount()" class="w-4 h-4 accent-blue-600">
+            <span>${esc(n)}</span>
+          </label>`).join('') + '<p id="fPekNone" class="hidden col-span-full text-xs text-slate-400 text-center py-3">Nama tidak ditemukan.</p>'
+        : '<p class="col-span-full text-xs text-slate-400 py-2 text-center">Belum ada nama pekerja. Klik "Kelola" untuk menambahkan.</p>';
+      filterPek();
+    }
+
+    /** Saring daftar pekerja sesuai kolom cari. Centang tidak berubah (item yang disembunyikan tetap terpilih). */
+    function filterPek() {
+      const q = ($('fPekCari').value || '').toLowerCase().trim();
+      let shown = 0;
+      document.querySelectorAll('#fPekBox .pek-item').forEach(el => {
+        const hit = !q || el.dataset.name.indexOf(q) !== -1;
+        el.classList.toggle('is-hidden', !hit);
+        if (hit) shown++;
+      });
+      const none = $('fPekNone');
+      if (none) none.classList.toggle('hidden', shown > 0);
+      updatePekCount();
+    }
+
+    function updatePekCount() {
+      $('fPekCount').innerText = getCheckedPek().length + ' dipilih';
+    }
+
+    /* ---------- KELOLA PEKERJA (tambah / hapus) ---------- */
+    function setPekOpts(list) {
+      PEK.opts = list || [];
+      renderMp();
+      renderPekBoxes(getCheckedPek());       // centang yang sedang dipilih di form tidak hilang
+      if (!$('modalPm').classList.contains('hidden')) renderPmPek(getCheckedPm());
+    }
+
+    function renderMp() {
+      $('mpCount').innerText = PEK.opts.length + ' pekerja terdaftar';
+      $('mpList').innerHTML = PEK.opts.length
+        ? PEK.opts.map((n, i) => MP.confirm === n
+          ? `<li class="flex items-center justify-between gap-2 px-3 py-2 bg-rose-50">
+               <span class="text-rose-700 font-medium">Hapus "${esc(n)}"?</span>
+               <span class="flex gap-1.5">
+                 <button type="button" onclick="mpRemove(${i})" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">Hapus</button>
+                 <button type="button" onclick="mpCancel()" class="px-2.5 py-1 rounded-lg border border-slate-300 text-slate-600 text-xs hover:bg-white">Batal</button>
+               </span>
+             </li>`
+          : `<li class="flex items-center justify-between gap-2 px-3 py-2">
+               <span class="text-slate-700">${esc(n)}</span>
+               <button type="button" onclick="mpAsk(${i})" title="Hapus dari daftar" class="w-8 h-8 rounded-lg text-rose-500 hover:bg-rose-50 transition"><i class="fa-solid fa-trash-can"></i></button>
+             </li>`).join('')
+        : '<li class="px-3 py-6 text-center text-xs text-slate-400">Belum ada pekerja. Tambahkan nama di atas.</li>';
+    }
+
+    function loadMp() {
+      call('getPekerjaMaster', [], res => {
+        if (!res || !res.success) { showToast('Gagal memuat daftar pekerja: ' + ((res && res.message) || ''), 'error'); return; }
+        setPekOpts(res.pekerja);
+      }, () => {});
+    }
+
+    function openPekerja() {
+      MP.confirm = '';
+      renderMp();
+      $('modalPekerja').classList.remove('hidden');
+      loadMp();
+      setTimeout(() => $('mpNama').focus(), 50);
+    }
+
+    function closePekerja() { $('modalPekerja').classList.add('hidden'); MP.confirm = ''; }
+
+    function onMpKey(e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      mpTambah();
+    }
+
+    function mpTambah() {
+      const name = $('mpNama').value.trim();
+      if (!name || MP.busy) return;
+      MP.busy = true;
+      $('mpBtnTambah').disabled = true;
+      const done = () => { MP.busy = false; $('mpBtnTambah').disabled = false; };
+      call('addPekerjaMaster', [name], res => {
+        done();
+        if (!res.success) { showToast(res.message, 'error'); return; }
+        $('mpNama').value = '';
+        setPekOpts(res.pekerja);
+        showToast(res.message, 'success');
+      }, err => { done(); showToast('Gagal: ' + err.message, 'error'); });
+    }
+
+    function mpAsk(i) { MP.confirm = PEK.opts[i] || ''; renderMp(); }
+    function mpCancel() { MP.confirm = ''; renderMp(); }
+
+    function mpRemove(i) {
+      const name = PEK.opts[i];
+      if (!name || MP.busy) return;
+      MP.busy = true;
+      const done = () => { MP.busy = false; MP.confirm = ''; };
+      call('removePekerjaMaster', [name], res => {
+        done();
+        if (res && res.pekerja) setPekOpts(res.pekerja); else renderMp();
+        showToast(res.message, res.success ? 'success' : 'error');
+      }, err => { done(); renderMp(); showToast('Gagal: ' + err.message, 'error'); });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => { renderPekBoxes([]); S.woOpts = S.woOpts || []; renderWoList(); });
+
+    /* ---------- FORM LAPORAN PEKERJAAN ---------- */
+    // Nomor WO yang terakhir dipakai untuk mengisi Keluhan & Lokasi otomatis.
+    let woApplied = '';
+    let woTimer = null;
+    let woReq = 0;
+
+    function setFormModeL(ed) {
+      $('formTitleL').innerText = ed ? 'Edit Laporan Pekerjaan' : 'Input Laporan Pekerjaan';
+      $('formIconL').className = ed ? 'fa-solid fa-pen text-amber-600' : 'fa-solid fa-screwdriver-wrench text-blue-600';
+      $('formCardL').classList.toggle('ring-2', !!ed);
+      $('formCardL').classList.toggle('ring-amber-400', !!ed);
+      $('btnResetL').innerText = ed ? 'Batal Edit' : 'Reset';
+      $('btnSimpanL').innerHTML = ed ? IDLE_EDIT : IDLE_SAVE_L;
+    }
+
+    function resetFormL() {
+      S.editingL = null;
+      woApplied = ''; clearTimeout(woTimer); woReq++;
+      $('formLaporan').reset();
+      $('fPekCari').value = '';
+      renderPekBoxes([]);
+      $('fWoCari').value = ''; $('fWo').value = ''; renderWoList();
+      $('fTs').value = nowLocalValue();
+      $('woHint').innerText = '';
+      setFormModeL(null);
+      updateTarget('laporan');
+    }
+
+    function loadWoOptions(force, silent) {
+      if (!force && S.woLoaded && !S.woStale) return;
+      call('getWoOptions', [], res => {
+        if (!res.success) { if (!silent) showToast('Gagal memuat daftar WO: ' + res.message, 'error'); return; }
+        S.woLoaded = true; S.woStale = false;
+        const sig = JSON.stringify([res.wo, res.pekerja]);
+        if (sig === S.woSig) return;                    // daftar sama: jangan menyentuh kolom yang sedang diisi
+        S.woSig = sig;
+        S.woOpts = res.wo || [];
+        renderWoList();
+        PEK.opts = res.pekerja || [];
+        renderPekBoxes(getCheckedPek());                // pilihan yang sedang dicentang tetap dipertahankan
+        onWoInput();
+      }, () => {});
+    }
+
+    /** Nomor WO berubah -> isi Keluhan & Lokasi dari keluhan WO tersebut. Ditimpa setiap WO diganti. */
+    function onWoInput(now) {
+      const v = $('fWo').value.trim();
+      clearTimeout(woTimer);
+      woReq++;
+      if (!v) { woApplied = ''; $('woHint').innerText = ''; return; }
+      if (S.editingL || v === woApplied) return;          // WO sama: isian manual tidak ditimpa
+      if (!/^\d[\d\-\/.]*$/.test(v)) { $('woHint').innerText = ''; return; }
+
+      const o = S.woOpts.find(x => x.noWo === v);
+      if (o) { applyWo(o, !!o.sudah); return; }
+      // tidak ada di daftar (mis. daftar belum diperbarui / WO sudah punya laporan): tanyakan langsung ke spreadsheet
+      woTimer = setTimeout(() => lookupWo(v), now ? 0 : 450);
+    }
+
+    function applyWo(o, hasLap) {
+      woApplied = o.noWo;
+      $('fKel').value = o.uraian;
+      $('fLokL').value = o.lokasi;
+      $('woHint').innerText = `${o.uraian} (${o.lokasi}, ${o.tanggal})` +
+        (hasLap ? ' | WO ini sudah punya laporan: ubah lewat tombol Edit di daftar Laporan Pekerjaan.' : '');
+    }
+
+    function lookupWo(v) {
+      const tk = ++woReq;
+      $('woHint').innerText = 'Mencari WO ' + v + '...';
+      call('getWoInfo', [v, $('fTs').value], res => {
+        if (tk !== woReq || $('fWo').value.trim() !== v) return;
+        if (!res || !res.success) { $('woHint').innerText = 'Gagal mengecek WO: ' + ((res && res.message) || ''); return; }
+        if (!res.found) { $('woHint').innerText = 'Nomor WO ' + v + ' tidak ditemukan di Daftar Keluhan.'; return; }
+        applyWo(res.wo, res.hasLaporan);
+      }, () => {
+        if (tk === woReq) $('woHint').innerText = 'Tidak dapat mengecek WO ke server. Pastikan Kode.gs sudah diperbarui dan di-deploy ulang.';
+      });
+    }
+
+    /* ---------- DAFTAR NOMOR WO (kotak cari + daftar, seperti Nama Pekerja) ---------- */
+    let woHi = -1, woShown = [];
+    function renderWoList() {
+      const qRaw = $('fWoCari').value.trim(), q = qRaw.toLowerCase();
+      const cur = $('fWo').value.trim();
+      woShown = (S.woOpts || []).filter(o => !q || (o.noWo + ' ' + o.uraian + ' ' + o.lokasi).toLowerCase().includes(q));
+      woHi = -1;
+      let html = woShown.map((o, i) => `<button type="button" data-i="${i}" onclick="pickWo(${i})" class="wo-item w-full text-left px-2.5 py-1.5 rounded-lg text-sm ${o.noWo === cur ? 'bg-blue-100 text-blue-800' : 'hover:bg-blue-50 text-slate-700'}">
+          <span class="font-mono font-semibold ${o.noWo === cur ? '' : 'text-blue-700'}">${esc(o.noWo)}</span> - ${esc(o.uraian)}${o.sudah ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-semibold align-middle">sudah dilaporkan</span>' : ''}
+          <span class="block text-xs text-slate-400">${esc(o.lokasi)}${o.tanggal ? ' | ' + esc(o.tanggal) : ''}</span></button>`).join('');
+      if (!woShown.length) {
+        // nomor yang diketik tapi tidak ada di daftar (mis. sudah punya laporan): tetap bisa dipakai, dicek ke spreadsheet
+        html = /^\d[\d\-\/.]*$/.test(qRaw)
+          ? `<button type="button" onclick="pickWoManual()" class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm hover:bg-blue-50 text-slate-700">Gunakan nomor <span class="font-mono font-semibold text-blue-700">${esc(qRaw)}</span> (cek ke spreadsheet)</button>`
+          : '<p class="text-xs text-slate-400 text-center py-3">' + ((S.woOpts || []).length ? 'WO tidak ditemukan.' : 'Belum ada WO.') + '</p>';
+      }
+      $('woList').innerHTML = html;
+      $('woPicked').innerText = cur ? 'Dipilih: ' + cur : '';
+    }
+    function pickWo(i) {
+      const o = woShown[i]; if (!o) return;
+      $('fWo').value = o.noWo;
+      renderWoList();
+      onWoInput(true);
+    }
+    function pickWoManual() {
+      $('fWo').value = $('fWoCari').value.trim();
+      renderWoList();
+      onWoInput(true);
+    }
+    function hiWo(d) {
+      const items = document.querySelectorAll('#woList .wo-item'); if (!items.length) return;
+      woHi = (woHi + d + items.length) % items.length;
+      items.forEach((el, i) => el.classList.toggle('ring-2', i === woHi));
+      items[woHi].scrollIntoView({ block: 'nearest' });
+    }
+    /** Enter: pilih WO yang disorot (atau satu-satunya hasil); tidak mengirim form. */
+    function onWoKey(e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); hiWo(1); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); hiWo(-1); return; }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (woHi >= 0) pickWo(woHi);
+      else if (woShown.length === 1) pickWo(0);
+      else if (!woShown.length) pickWoManual();
+    }
+
+    function editL(row, mk) {
+      const r = S.data.laporan.rows.find(x => x.row === row && x.monthKey === mk);
+      if (!r) return;
+      S.editingL = { row: r.row, monthKey: r.monthKey, noWoAsli: r.noWo, stamp: r.iso };
+      woApplied = r.noWo === '-' ? '' : r.noWo; clearTimeout(woTimer); woReq++;
+      $('fTs').value = r.iso || nowLocalValue();
+      $('fWo').value = r.noWo === '-' ? '' : r.noWo;
+      $('fWoCari').value = ''; renderWoList();
+      $('fKel').value = r.keluhan;
+      $('fTin').value = r.tindakLanjut;
+      $('fLokL').value = r.lokasiGabung;
+      renderPekBoxes(splitNames(r.pekerja));
+      $('fStatus').value = '';            // edit tidak mengubah status kecuali dipilih
+      onWoInput();
+      setFormModeL(S.editingL);
+      updateTarget('laporan');
+      $('formCardL').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function handleSubmitL(e) {
+      e.preventDefault();
+      const data = {
+        timestamp: $('fTs').value,
+        noWo: $('fWo').value.trim(),
+        keluhan: $('fKel').value,
+        tindakLanjut: $('fTin').value,
+        lokasi: $('fLokL').value,
+        pekerja: getCheckedPek(),
+        statusWo: $('fStatus').value
+      };
+      if (!data.pekerja.length) { showToast('Pilih minimal satu nama pekerja!', 'error'); return; }
+      const ed = S.editingL;
+      if (ed) { data.row = ed.row; data.monthKey = ed.monthKey; data.noWoAsli = ed.noWoAsli; data.stamp = ed.stamp; }
+
+      const btn = $('btnSimpanL');
+      const idle = ed ? IDLE_EDIT : IDLE_SAVE_L;
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Menyimpan...</span>';
+
+      call(ed ? 'updateLaporan' : 'saveLaporan', [data], res => {
+        btn.disabled = false; btn.innerHTML = idle;
+        if (!res.success) { showToast(res.message, 'error'); return; }
+        showToast(res.message, 'success');
+        resetFormL();
+        afterSave(res, 'laporan', !!ed);
+      }, err => { btn.disabled = false; btn.innerHTML = idle; showToast('Gagal: ' + err.message, 'error'); });
+    }
+
+    /* ---------- NON-KELUHAN (PM): TAMBAH / EDIT ---------- */
+    /** Lokasi PM lama disimpan "Lantai/Gedung - Lokasi" di satu kolom. */
+    function splitLok(v) { const s = String(v || ''), i = s.indexOf(' - '); return i < 0 ? ['', s] : [s.slice(0, i), s.slice(i + 3)]; }
+    /** [gedung, lokasi]: pakai kolom Gedung bila ada, kalau tidak pecah dari "Gedung - Lokasi". */
+    function pmLok(r) { return r.gedung ? [r.gedung, r.lokasi] : splitLok(r.lokasi); }
+
+    function getCheckedPm() {
+      return Array.from(document.querySelectorAll('#pmPekBox input[name="pmpekerja"]:checked')).map(el => el.value);
+    }
+
+    function renderPmPek(selected) {
+      const seen = {}, all = [];
+      const add = n => { const k = n.toLowerCase(); if (!seen[k]) { seen[k] = n; all.push(n); } return seen[k]; };
+      PEK.opts.forEach(add);
+      const sel = {};
+      (selected || []).forEach(n => { sel[add(n).toLowerCase()] = 1; });
+      $('pmPekBox').innerHTML = all.length
+        ? all.map(n => `
+          <label class="pek-item" data-name="${esc(n.toLowerCase())}">
+            <input type="checkbox" name="pmpekerja" value="${esc(n)}" ${sel[n.toLowerCase()] ? 'checked' : ''} onchange="updatePmCount()" class="w-4 h-4 accent-emerald-600">
+            <span>${esc(n)}</span>
+          </label>`).join('') + '<p id="pmPekNone" class="hidden text-xs text-slate-400 text-center py-3">Nama tidak ditemukan.</p>'
+        : '<p class="text-xs text-slate-400 py-2 text-center">Belum ada nama pekerja. Tambahkan lewat "Kelola Pekerja".</p>';
+      filterPmPek();
+    }
+
+    function filterPmPek() {
+      const q = ($('pmPekCari').value || '').toLowerCase().trim();
+      let shown = 0;
+      document.querySelectorAll('#pmPekBox .pek-item').forEach(el => {
+        const hit = !q || el.dataset.name.indexOf(q) !== -1;
+        el.classList.toggle('is-hidden', !hit);
+        if (hit) shown++;
+      });
+      const none = $('pmPekNone');
+      if (none) none.classList.toggle('hidden', shown > 0);
+      updatePmCount();
+    }
+
+    function updatePmCount() { $('pmPekCount').innerText = getCheckedPm().length + ' dipilih'; }
+
+    function fillPmStatus(current, isEdit) {
+      let opts = [['Selesai (timestamp)', 'Selesai + tanggal & jam (saat disimpan)'],
+                  ['Belum Dikerjakan', 'Belum Dikerjakan'], ['Sedang Dikerjakan', 'Sedang Dikerjakan'], ['Selesai', 'Selesai']];
+      if (isEdit) opts = opts.concat([['', 'Jangan ubah keterangan']]);
+      $('pmSt').innerHTML = opts.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join('');
+      const exact = opts.some(o => o[0] === current && current !== '');
+      $('pmSt').value = isEdit ? (exact ? current : '') : 'Selesai (timestamp)';
+    }
+
+    function openPm(row, mk) {
+      const r = (row !== undefined) ? S.data.pm.rows.find(x => x.row === row && x.monthKey === mk) : null;
+      if (row !== undefined && !r) return;
+      S.editingPm = r ? { row: r.row, monthKey: r.monthKey, noWo: r.noWo, stamp: r.iso } : null;
+      const isEdit = !!r;
+      const lk = r ? pmLok(r) : ['', ''];
+      $('pmTitle').innerText = isEdit ? 'Edit Non-Keluhan (PM) ' + r.noWo : 'Tambah Non-Keluhan (PM)';
+      $('pmSub').innerText = isEdit ? 'Nomor dan Time Stamp tidak dapat diubah.' : 'Nomor dibuat otomatis berurutan (1, 2, 3, ...) dan tidak tercampur dengan nomor WO keluhan.';
+      $('pmNoWrap').classList.toggle('hidden', !isEdit);
+      $('pmNo').value = r ? r.noWo : '';
+      $('pmUr').value = r ? r.keluhan : '';
+      $('pmJenis').value = r ? r.jenisKerja : '';
+      $('pmGed').value = lk[0];
+      $('pmLok').value = lk[1];
+      $('pmTin').value = r ? r.tindakLanjut : '';
+      $('pmPekCari').value = '';
+      renderPmPek(r ? splitNames(r.pekerja) : []);
+      fillPmStatus(r ? String(r.keterangan || '').trim() : '', isEdit);
+      $('btnPm').innerHTML = isEdit ? IDLE_PM_EDIT : IDLE_PM_ADD;
+      $('modalPm').classList.remove('hidden');
+      if (!PEK.opts.length) loadMp();
+      $('pmUr').focus();
+    }
+
+    function closePm() { S.editingPm = null; $('modalPm').classList.add('hidden'); }
+
+    function submitPm(e) {
+      e.preventDefault();
+      const pekerja = getCheckedPm();
+      if (!pekerja.length) { showToast('Pilih minimal satu petugas!', 'error'); return; }
+      const ed = S.editingPm;
+      const data = { uraian: $('pmUr').value, jenisKerja: $('pmJenis').value, gedung: $('pmGed').value, lokasi: $('pmLok').value,
+                     tindakLanjut: $('pmTin').value, pekerja: pekerja, statusPm: $('pmSt').value };
+      if (ed) { data.row = ed.row; data.monthKey = ed.monthKey; data.noWo = ed.noWo; data.stamp = ed.stamp; }
+
+      const btn = $('btnPm');
+      const idle = ed ? IDLE_PM_EDIT : IDLE_PM_ADD;
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Menyimpan...</span>';
+
+      call(ed ? 'updatePmAdmin' : 'addPmAdmin', [data], res => {
+        btn.disabled = false; btn.innerHTML = idle;
+        if (!res.success) { showToast(res.message, 'error'); return; }
+        showToast(res.message, 'success');
+        closePm();
+        const from = $('tglDari').value, to = $('tglSampai').value;
+        if (!ed && res.date && (res.date < from || res.date > to)) setRangeToMonth(res.date.slice(0, 7));
+        loadList();
+      }, err => { btn.disabled = false; btn.innerHTML = idle; showToast('Gagal: ' + err.message, 'error'); });
+    }
+
+    /* ---------- TAB, RENTANG TANGGAL & DAFTAR ---------- */
+    const TAB_TITLE = { keluhan: 'Daftar Keluhan', laporan: 'Laporan Pekerjaan', pm: 'Daftar Non-Keluhan (PM)' };
+    const TAB_SEARCH = {
+      keluhan: 'Cari uraian, bagian, lokasi, pelapor...',
+      laporan: 'Cari WO, bagian, keluhan, pekerja...',
+      pm: 'Cari nomor, uraian, lokasi, petugas...'
+    };
+
+    function setTab(t) {
+      S.tab = t;
+      $('secFormK').classList.toggle('hidden', t !== 'keluhan');
+      $('secFormL').classList.toggle('hidden', t !== 'laporan');
+      $('wrapK').classList.toggle('hidden', t !== 'keluhan');
+      $('wrapL').classList.toggle('hidden', t !== 'laporan');
+      $('wrapP').classList.toggle('hidden', t !== 'pm');
+      $('secDash').classList.toggle('hidden', t === 'pm');
+      $('filterKep').classList.toggle('hidden', t !== 'keluhan');
+      $('filterJenis').classList.toggle('hidden', t === 'pm');
+      const add = $('btnAddPm');
+      add.classList.toggle('hidden', t !== 'pm');
+      add.classList.toggle('flex', t === 'pm');
+      $('listTitle').innerText = TAB_TITLE[t];
+      $('cari').placeholder = TAB_SEARCH[t];
+      document.querySelectorAll('.tabbtn').forEach(b => {
+        const on = b.dataset.tab === t;
+        const activeCls = b.dataset.tab === 'pm' ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white';
+        b.className = 'tabbtn px-4 py-2 text-sm font-semibold transition ' +
+          (on ? activeCls : 'bg-white text-slate-600 hover:bg-slate-50') +
+          (b.dataset.tab !== 'keluhan' ? ' border-l border-slate-300' : '');
+      });
+      if (t === 'laporan') loadWoOptions(false);
+      if (t === 'keluhan' || t === 'laporan') updateTarget(t);
+      loadList();
+    }
+
+    function lastDayOf(ym) {
+      return ym + '-' + pad(new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate());
+    }
+
+    function setRangeToMonth(ym) {
+      $('tglDari').value = ym + '-01';
+      $('tglSampai').value = lastDayOf(ym);
+    }
+
+    function onRangeChange() {
+      const from = $('tglDari').value, to = $('tglSampai').value;
+      if (!from || !to) return;
+      if (from > to) { $('tglDari').value = to; $('tglSampai').value = from; }
+      loadList();
+    }
+
+    /** silent = true: pembaruan otomatis (tanpa tulisan "Memuat", tanpa pemberitahuan, tabel dibiarkan bila data sama). */
+    function loadList(silent) {
+      const from = $('tglDari').value, to = $('tglSampai').value;
+      if (!from || !to) return;
+      if (silent && S.busy) return;
+      const t = S.tab;
+      const tk = ++S.listToken;
+      S.busy = true;
+      if (!silent) $('listInfo').innerText = 'Memuat data...';
+
+      call(LIST_FN[t], [from, to], res => {
+        if (tk !== S.listToken) return;
+        S.busy = false;
+        if (!res.success) {
+          if (!silent) {
+            $('listInfo').innerText = 'Gagal memuat data';
+            showToast('Gagal memuat daftar: ' + res.message, 'error');
+          }
+          return;
+        }
+        const sig = JSON.stringify([from, to, res.rows, res.warning, res.sheetNames]);
+        const changed = sig !== S.sig[t];
+        S.sig[t] = sig;
+        if (silent && !changed) return;               // tidak ada perubahan: tabel dibiarkan
+        const d = S.data[t];
+        d.rows = res.rows || [];
+        d.exists = res.exists;
+        d.names = res.sheetNames || [];
+        d.warning = res.warning || '';
+        if (!silent) d.shown = PAGE_SIZE;
+        renderList();
+        if (silent && t === 'keluhan') S.woStale = true;   // daftar WO untuk form laporan ikut diperbarui
+      }, err => {
+        if (tk !== S.listToken) return;
+        S.busy = false;
+        if (!silent) {
+          $('listInfo').innerText = 'Gagal memuat data';
+          showToast('Gagal terhubung: ' + err.message, 'error');
+        }
+      });
+    }
+
+    /** Pembaruan otomatis tanpa suara: daftar tab aktif, statistik, dan daftar WO (bila di tab Laporan Pekerjaan). */
+    function autoRefresh() {
+      if (document.hidden) return;
+      loadList(true);
+      loadStats();
+      if (S.tab === 'laporan') loadWoOptions(true, true);
+    }
+
+    function refreshData() {
+      const icon = $('refreshIcon');
+      icon.classList.add('fa-spin');
+      loadSheetUrls();
+      loadOptions();
+      loadWoOptions(true);
+      loadList();
+      loadStats();
+      CH.cache = {}; renderCharts();
+      setTimeout(() => icon.classList.remove('fa-spin'), 700);
+    }
+
+    function resetPaging() { S.data[S.tab].shown = PAGE_SIZE; renderList(); }
+    function showMore() { S.data[S.tab].shown += PAGE_SIZE; renderList(); }
+
+    function kepBadge(v) {
+      const map = {
+        'Mendesak': 'bg-rose-100 text-rose-700',
+        'Cukup Mendesak': 'bg-amber-100 text-amber-700',
+        'Tidak Mendesak': 'bg-emerald-100 text-emerald-700'
+      };
+      return `<span class="px-2.5 py-1 rounded-full font-semibold whitespace-nowrap ${map[v] || 'bg-slate-100 text-slate-600'}">${esc(v || '-')}</span>`;
+    }
+
+    function ketClass(v) {
+      const s = String(v).toLowerCase();
+      if (s.indexOf('selesai') !== -1) return 'text-emerald-700';
+      if (s.indexOf('progres') !== -1) return 'text-red-600 font-semibold';
+      if (s.indexOf('stock') !== -1 || s.indexOf('vendor') !== -1) return 'text-amber-700';
+      return 'text-slate-600';
+    }
+
+    /** Badge Keterangan untuk daftar Laporan Pekerjaan / PM. */
+    function ketBadge(v) {
+      const s = String(v || '').trim();
+      const l = s.toLowerCase();
+      let cls = 'bg-slate-100 text-slate-600';
+      if (l.indexOf('selesai') === 0) cls = 'bg-emerald-100 text-emerald-700';
+      else if (l.indexOf('sedang') === 0 || l.indexOf('progres') === 0) cls = 'bg-amber-100 text-amber-700';
+      else if (l.indexOf('belum') === 0) cls = 'bg-rose-100 text-rose-700';
+      return `<span class="px-2.5 py-1 rounded-full font-semibold whitespace-nowrap ${cls}">${esc(s || '-')}</span>`;
+    }
+
+    function filtered() {
+      const q = $('cari').value.toLowerCase().trim();
+      const jn = $('filterJenis').value;
+      if (S.tab === 'keluhan') {
+        const kep = $('filterKep').value;
+        return S.data.keluhan.rows.filter(r => {
+          if (kep && r.kepentingan !== kep) return false;
+          if (jn && r.jenisKerja !== jn) return false;
+          if (!q) return true;
+          return [r.noWo, r.uraian, r.bagian, r.ext, r.gedung, r.lokasi, r.pelapor, r.penanggungJawab, r.jenisKerja, r.sumber, r.keterangan]
+            .some(v => String(v).toLowerCase().includes(q));
+        });
+      }
+      if (S.tab === 'pm') {
+        return S.data.pm.rows.filter(r => {
+          if (!q) return true;
+          return [r.noWo, r.timestamp, r.keluhan, r.jenisKerja, r.gedung, r.lokasi, r.pekerja, r.tindakLanjut, r.keterangan]
+            .some(v => String(v).toLowerCase().includes(q));
+        });
+      }
+      return S.data.laporan.rows.filter(r => {
+        if (jn && r.jenisKerja !== jn) return false;
+        if (!q) return true;
+        return [r.noWo, r.pelapor, r.ext, r.bagian, r.keluhan, r.tindakLanjut, r.jenisKerja, r.lokasiGabung, r.pekerja, r.keterangan]
+          .some(v => String(v).toLowerCase().includes(q));
+      });
+    }
+
+    function emptyRow(cols, text) {
+      return `<tr><td colspan="${cols}" class="py-8 text-center text-slate-400">${text}</td></tr>`;
+    }
+
+    /** Pelapor + nomor ekstensi (di baris kedua) untuk tabel laporan. */
+    function pelaporExt(r) {
+      const p = dash(r.pelapor), e = dash(r.ext);
+      return `${esc(p) || '-'}${e ? `<span class="block text-slate-400">Ext ${esc(e)}</span>` : ''}`;
+    }
+
+    function renderList() {
+      const t = S.tab, d = S.data[t];
+      const list = filtered();
+      const visible = list.slice(0, d.shown);
+      const noData = !d.exists
+        ? 'Belum ada sheet pada rentang tanggal ini. Sheet dibuat otomatis saat data pertama disimpan.'
+        : 'Tidak ada data ditemukan.';
+
+      if (t === 'keluhan') {
+        $('tblK').innerHTML = (!d.exists || !visible.length) ? emptyRow(15, noData) : visible.map(r => `
+          <tr class="hover:bg-slate-50 align-top">
+            <td class="py-2 px-3 font-mono text-slate-500">${esc(r.no)}</td>
+            <td class="py-2 px-3 font-mono font-semibold text-blue-700 whitespace-nowrap">${esc(r.noWo || '-')}</td>
+            <td class="py-2 px-3 text-slate-600 whitespace-nowrap">${esc(r.waktu)}</td>
+            <td class="py-2 px-3 text-slate-700 whitespace-nowrap">${esc(r.pelapor)}</td>
+            <td class="py-2 px-3 text-slate-700">${esc(r.bagian)}</td>
+            <td class="ext-cell py-2 px-3 font-mono text-slate-600 whitespace-nowrap">${esc(r.ext)}</td>
+            <td class="py-2 px-3 font-medium text-slate-800 min-w-[200px] max-w-[320px]">${esc(r.uraian)}</td>
+            <td class="py-2 px-3 text-slate-700 whitespace-nowrap">${esc(r.jenisKerja)}</td>
+            <td class="py-2 px-3 text-slate-700 whitespace-nowrap">${esc(r.gedung)}</td>
+            <td class="py-2 px-3 text-slate-700 whitespace-nowrap">${esc(r.lokasi)}</td>
+            <td class="py-2 px-3 text-slate-600 whitespace-nowrap">${esc(r.sumber)}</td>
+            <td class="py-2 px-3 text-slate-700 whitespace-nowrap">${esc(dash(r.penanggungJawab) || '-')}</td>
+            <td class="py-2 px-3 whitespace-pre-line ${ketClass(r.keterangan)}">${esc(r.keterangan)}</td>
+            <td class="py-2 px-3 text-center">${kepBadge(r.kepentingan)}</td>
+            <td class="py-2 px-3 text-center whitespace-nowrap">
+              <button onclick="editK(${Number(r.row)}, '${esc(r.monthKey)}')" title="Edit" class="w-8 h-8 rounded-lg text-blue-600 hover:bg-blue-50 transition"><i class="fa-solid fa-pen"></i></button>
+              <button onclick="askDelete('keluhan', ${Number(r.row)}, '${esc(r.monthKey)}')" title="Hapus" class="w-8 h-8 rounded-lg text-rose-600 hover:bg-rose-50 transition"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>`).join('');
+      } else if (t === 'laporan') {
+        $('tblL').innerHTML = (!d.exists || !visible.length) ? emptyRow(11, noData) : visible.map(r => `
+          <tr class="hover:bg-slate-50 align-top">
+            <td class="py-2 px-3 text-slate-600 whitespace-nowrap">${esc(r.timestamp)}</td>
+            <td class="py-2 px-3 font-mono font-semibold text-blue-700 whitespace-nowrap">${esc(r.noWo || '-')}</td>
+            <td class="py-2 px-3 text-slate-700 whitespace-nowrap">${pelaporExt(r)}</td>
+            <td class="py-2 px-3 text-slate-700">${esc(dash(r.bagian))}</td>
+            <td class="py-2 px-3 font-medium text-slate-800 min-w-[220px]">${esc(r.keluhan)}</td>
+            <td class="py-2 px-3 text-slate-700 min-w-[220px] whitespace-pre-line">${esc(r.tindakLanjut)}</td>
+            <td class="py-2 px-3 text-slate-700 whitespace-nowrap">${esc(r.jenisKerja)}</td>
+            <td class="py-2 px-3 text-slate-700 whitespace-nowrap">${esc(r.lokasiGabung)}</td>
+            <td class="py-2 px-3 text-slate-700 min-w-[120px]">${pekerjaChips(r.pekerja)}</td>
+            <td class="py-2 px-3 whitespace-nowrap">${ketBadge(r.keterangan)}</td>
+            <td class="py-2 px-3 text-center whitespace-nowrap">
+              <button onclick="editL(${Number(r.row)}, '${esc(r.monthKey)}')" title="Edit" class="w-8 h-8 rounded-lg text-blue-600 hover:bg-blue-50 transition"><i class="fa-solid fa-pen"></i></button>
+              <button onclick="askDelete('laporan', ${Number(r.row)}, '${esc(r.monthKey)}')" title="Hapus" class="w-8 h-8 rounded-lg text-rose-600 hover:bg-rose-50 transition"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>`).join('');
+      } else {
+        $('tblP').innerHTML = (!d.exists || !visible.length) ? emptyRow(10, noData) : visible.map(r => {
+          const lk = pmLok(r);
+          return `
+          <tr class="hover:bg-slate-50 align-top">
+            <td class="py-2 px-3 text-slate-600 whitespace-nowrap">${esc(r.timestamp)}</td>
+            <td class="py-2 px-3 font-mono font-semibold text-emerald-700 whitespace-nowrap">${esc(r.noWo || '-')}</td>
+            <td class="py-2 px-3 font-medium text-slate-800 min-w-[200px]">${esc(r.keluhan)}</td>
+            <td class="py-2 px-3 text-slate-700 whitespace-nowrap">${esc(r.jenisKerja)}</td>
+            <td class="py-2 px-3 text-slate-700 whitespace-nowrap">${esc(lk[0])}</td>
+            <td class="py-2 px-3 text-slate-700 whitespace-nowrap">${esc(lk[1])}</td>
+            <td class="py-2 px-3 text-slate-700 min-w-[120px]">${pekerjaChips(r.pekerja)}</td>
+            <td class="py-2 px-3 text-slate-700 min-w-[180px] whitespace-pre-line">${esc(r.tindakLanjut)}</td>
+            <td class="py-2 px-3 whitespace-nowrap">${ketBadge(r.keterangan)}</td>
+            <td class="py-2 px-3 text-center whitespace-nowrap">
+              <button onclick="openPm(${Number(r.row)}, '${esc(r.monthKey)}')" title="Edit" class="w-8 h-8 rounded-lg text-emerald-600 hover:bg-emerald-50 transition"><i class="fa-solid fa-pen"></i></button>
+              <button onclick="askDelete('pm', ${Number(r.row)}, '${esc(r.monthKey)}')" title="Hapus" class="w-8 h-8 rounded-lg text-rose-600 hover:bg-rose-50 transition"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>`; }).join('');
+      }
+
+      const from = $('tglDari').value, to = $('tglSampai').value;
+      $('listInfo').innerText = (d.names.length ? 'Sheet "' + d.names.join('", "') + '"' : 'Belum ada sheet') +
+        ` | ${fmtTanggal(from)} s/d ${fmtTanggal(to)} | terbaru di atas`;
+      $('pagingInfo').innerText = d.exists ? `Menampilkan ${visible.length} dari ${list.length} data` : '';
+      $('btnMore').classList.toggle('hidden', visible.length >= list.length);
+      const w = $('listWarn');
+      w.innerText = d.warning;
+      w.classList.toggle('hidden', !d.warning);
+    }
+
+    /* ---------- HAPUS ---------- */
+    function askDelete(jenis, row, mk) {
+      const r = S.data[jenis].rows.find(x => x.row === row && x.monthKey === mk);
+      if (!r) return;
+      if (jenis === 'keluhan') {
+        S.deleting = { jenis: jenis, p: { monthKey: r.monthKey, row: r.row, no: r.no, noWo: r.noWo } };
+        $('hapusTitle').innerText = 'Hapus keluhan?';
+        $('hapusDesc').innerText = 'Data berikut akan dihapus dari spreadsheet dan nomor urut akan disusun ulang:';
+        $('hapusInfo').innerText = `No. ${r.no}${r.noWo && r.noWo !== '-' ? ' (WO ' + r.noWo + ')' : ''} - ${r.uraian}`;
+      } else if (jenis === 'laporan') {
+        S.deleting = { jenis: jenis, p: { monthKey: r.monthKey, row: r.row, noWo: r.noWo, stamp: r.iso } };
+        $('hapusTitle').innerText = 'Kosongkan laporan?';
+        $('hapusDesc').innerText = 'Tindak Lanjut & Nama Pekerja pada WO berikut akan dikosongkan (WO tetap ada):';
+        $('hapusInfo').innerText = `${r.noWo && r.noWo !== '-' ? 'WO ' + r.noWo + ' - ' : ''}${r.keluhan}`;
+      } else {
+        S.deleting = { jenis: jenis, p: { monthKey: r.monthKey, row: r.row, noWo: r.noWo, stamp: r.iso } };
+        $('hapusTitle').innerText = 'Hapus PM?';
+        $('hapusDesc').innerText = 'Data PM berikut akan dihapus dari spreadsheet dan tidak dapat dibatalkan:';
+        $('hapusInfo').innerText = `PM ${r.noWo} - ${r.keluhan}`;
+      }
+      $('modalHapus').classList.remove('hidden');
+    }
+
+    function closeDelete() { S.deleting = null; $('modalHapus').classList.add('hidden'); }
+
+    function confirmDelete() {
+      const d = S.deleting;
+      if (!d) return;
+      const btn = $('btnHapus');
+      btn.disabled = true; btn.innerText = 'Menghapus...';
+      const idle = () => { btn.disabled = false; btn.innerText = 'Ya, Hapus'; };
+      const fn = { keluhan: 'deleteKeluhan', laporan: 'deleteLaporan', pm: 'deletePmRow' }[d.jenis];
+
+      call(fn, [d.p], res => {
+        idle(); closeDelete();
+        showToast(res.message, res.success ? 'success' : 'error');
+        if (!res.success) return;
+        if (d.jenis === 'keluhan') {
+          if (S.editingK && S.editingK.row === d.p.row && S.editingK.monthKey === d.p.monthKey) resetFormK();
+          S.woStale = true;
+          loadStats(); CH.cache = {}; renderCharts();
+        } else if (d.jenis === 'laporan' && S.editingL && S.editingL.row === d.p.row && S.editingL.monthKey === d.p.monthKey) {
+          resetFormL();
+        }
+        loadList();
+      }, err => { idle(); closeDelete(); showToast('Gagal: ' + err.message, 'error'); });
+    }
+
+    /* ---------- BUKA SPREADSHEET ---------- */
+    function loadSheetUrls() {
+      call('getSheetUrls', [], res => { if (res) S.urls = res; }, () => {});
+    }
+
+    function openSheet() {
+      const url = S.urls[S.tab] || S.urls.keluhan;
+      if (!url) {
+        showToast('Alamat spreadsheet belum tersedia.', 'error');
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = url; a.target = '_blank'; a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+
+    /* ---------- EXPORT ---------- */
+    const EX = { jenis: 'keluhan', mode: 'bulan', format: 'xlsx', busy: false };
+
+    function setExOpt(group, val) {
+      EX[group] = val;
+      document.querySelectorAll('[data-ex="' + group + '"]').forEach(b => {
+        const on = b.dataset.v === val;
+        b.className = b.className.replace(/\b(bg-blue-600|text-white|bg-white|text-slate-600|hover:bg-slate-50)\b/g, '').trim() +
+          (on ? ' bg-blue-600 text-white' : ' bg-white text-slate-600 hover:bg-slate-50');
+      });
+      if (group === 'mode') {
+        $('exBulanWrap').classList.toggle('hidden', val !== 'bulan');
+        $('exRangeWrap').classList.toggle('hidden', val !== 'rentang');
+      }
+    }
+
+    function openExport() {
+      const from = $('tglDari').value || nowLocalValue().slice(0, 10);
+      $('exBulan').value = from.slice(0, 7);
+      $('exFrom').value = from;
+      $('exTo').value = $('tglSampai').value || from;
+      $('exResult').innerHTML = '';
+      setExOpt('jenis', S.tab);
+      setExOpt('mode', 'bulan');
+      setExOpt('format', 'xlsx');
+      $('modalExport').classList.remove('hidden');
+    }
+
+    function closeExport() { if (!EX.busy) $('modalExport').classList.add('hidden'); }
+
+    function b64ToBlobUrl(b64, mime) {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return URL.createObjectURL(new Blob([bytes], { type: mime }));
+    }
+
+    function exInfo(html, ok) {
+      const cls = ok ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-700';
+      $('exResult').innerHTML = `<div class="rounded-xl border p-3 text-sm ${cls}">${html}</div>`;
+    }
+
+    function doExport() {
+      if (EX.busy) return;
+      const opt = { jenis: EX.jenis, mode: EX.mode, format: EX.format };
+      if (EX.mode === 'bulan') {
+        opt.bulan = $('exBulan').value;
+        if (!opt.bulan) { showToast('Pilih bulan terlebih dahulu.', 'error'); return; }
+      } else {
+        opt.from = $('exFrom').value; opt.to = $('exTo').value;
+        if (!opt.from || !opt.to) { showToast('Isi tanggal awal dan tanggal akhir.', 'error'); return; }
+      }
+
+      const btn = $('btnExport');
+      const idleHtml = '<i class="fa-solid fa-download"></i><span>Export</span>';
+      EX.busy = true; btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Menyiapkan file...</span>';
+      $('exResult').innerHTML = '';
+      const finish = () => { EX.busy = false; btn.disabled = false; btn.innerHTML = idleHtml; };
+
+      call('exportLaporan', [opt], res => {
+        finish();
+        if (!res.success) { exInfo(esc(res.message), false); return; }
+        if (res.kind === 'xlsx') {
+          const url = b64ToBlobUrl(res.base64, res.mime);
+          const a = document.createElement('a');
+          a.href = url; a.download = res.filename;
+          document.body.appendChild(a); a.click(); a.remove();
+          exInfo(`<i class="fa-solid fa-circle-check mr-1"></i>${res.count} baris diexport. Jika unduhan tidak mulai, <a href="${url}" download="${esc(res.filename)}" class="font-semibold underline">klik di sini</a>.`, true);
+        } else {
+          exInfo(`<i class="fa-solid fa-circle-check mr-1"></i>${res.count} baris diexport. <a href="${esc(res.url)}" target="_blank" rel="noopener" class="font-semibold underline">Buka Google Sheet</a> (tersimpan di Drive pemilik script).`, true);
+          window.open(res.url, '_blank');
+        }
+      }, err => { finish(); exInfo('Gagal terhubung: ' + esc(err.message), false); });
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      closeDelete(); closeExport(); closePekerja(); closePm();
+    });
+
+    /* ---------- GRAFIK ---------- */
+    const CH = { mode: 'today', cache: {}, pie: null, bar: null, token: 0 };
+    const PIE_COLORS = ['#2563eb', '#7c3aed', '#f59e0b', '#10b981', '#e11d48', '#0ea5e9', '#f97316', '#14b8a6'];
+    const KEP_DEF = [
+      { key: 'mendesak', label: 'Mendesak', color: '#e11d48' },
+      { key: 'cukup mendesak', label: 'Cukup Mendesak', color: '#f59e0b' },
+      { key: 'tidak mendesak', label: 'Tidak Mendesak', color: '#10b981' }
+    ];
+    const BULAN_FULL = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+    // indeks kolom pada data grafik: [tanggal, jenisPekerjaan, gedung, sumber, penanggungJawab, kepentingan, bagian, detailLokasi]
+    const GROUP_IDX = { jenis: 1, gedung: 2, sumber: 3, pj: 4, kep: 5, bagian: 6, lokasi: 7 };
+
+    function fmtTanggal(d) { return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`; }
+
+    function initCharts() {
+      const today = nowLocalValue().slice(0, 10);
+      $('chFrom').value = today.slice(0, 8) + '01';
+      $('chTo').value = today;
+      $('chMonth').value = today.slice(0, 7);
+      setChartMode('today');
+    }
+
+    function setChartMode(m) {
+      CH.mode = m;
+      document.querySelectorAll('.chmode').forEach(b => {
+        const on = b.dataset.mode === m;
+        b.className = b.className.replace(/\b(bg-blue-600|text-white|bg-white|text-slate-600|hover:bg-slate-50)\b/g, '').trim() +
+          (on ? ' bg-blue-600 text-white' : ' bg-white text-slate-600 hover:bg-slate-50');
+      });
+      $('chRange').classList.toggle('hidden', m !== 'date');
+      $('chMonth').classList.toggle('hidden', m !== 'month');
+      renderCharts();
+    }
+
+    function addDays(d, n) {
+      const t = new Date(d + 'T00:00:00Z');
+      t.setUTCDate(t.getUTCDate() + n);
+      return t.toISOString().slice(0, 10);
+    }
+
+    function chartPeriod() {
+      const today = nowLocalValue().slice(0, 10);
+      let from = today, to = today, ym = today.slice(0, 7), label;
+      if (CH.mode === 'date') {
+        from = $('chFrom').value || today;
+        to = $('chTo').value || today;
+        if (from > to) { const t = from; from = to; to = t; }
+        let cut = '';
+        if (addDays(from, 365) < to) { to = addDays(from, 365); cut = ' (maks. 1 tahun)'; }
+        label = from === to ? 'Tanggal ' + fmtTanggal(from) : fmtTanggal(from) + ' s/d ' + fmtTanggal(to) + cut;
+        ym = to.slice(0, 7);
+      } else if (CH.mode === 'month') {
+        ym = $('chMonth').value || ym;
+        from = ym + '-01'; to = ym + '-31';
+        label = 'Bulan ' + BULAN_FULL[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(0, 4);
+      } else {
+        label = 'Hari ini (' + fmtTanggal(today) + ')';
+      }
+      const years = [];
+      for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) years.push(y);
+      return {
+        mode: CH.mode, from: from, to: to, ym: ym, years: years,
+        year: Number(ym.slice(0, 4)), month: Number(ym.slice(5, 7)) - 1,
+        label: label, test: s => s >= from && s <= to
+      };
+    }
+
+    function loadChartRecords(year, cb) {
+      if (hasGAS()) {
+        if (CH.cache[year]) { cb(CH.cache[year]); return; }
+        google.script.run
+          .withSuccessHandler(res => {
+            if (!res.success) { showToast('Gagal memuat grafik: ' + res.message, 'error'); return; }
+            CH.cache[year] = res.records;
+            cb(res.records);
+          })
+          .withFailureHandler(err => showToast('Gagal terhubung: ' + err.message, 'error'))
+          .getChartRecords(year);
+      } else {
+        cb(mockRows.filter(r => r._waktu.slice(0, 4) === String(year))
+          .map(r => [r._waktu.slice(0, 10), r.jenisKerja, r.gedung, r.sumber, r.penanggungJawab, r.kepentingan, r.bagian, r.lokasi]));
+      }
+    }
+
+    function loadChartRange(years, cb) {
+      let left = years.length, all = [];
+      years.forEach(y => loadChartRecords(y, recs => { all = all.concat(recs); if (--left === 0) cb(all); }));
+    }
+
+    function renderCharts() {
+      const p = chartPeriod();
+      $('chInfo').innerText = 'Periode: ' + p.label;
+      const tk = ++CH.token;
+      loadChartRange(p.years, recs => {
+        if (tk !== CH.token) return;
+        drawPie(recs, p);
+        drawBar(recs, p);
+      });
+    }
+
+    function drawPie(recs, p) {
+      const gk = $('chGroup').value;
+      const gi = GROUP_IDX[gk];
+      const map = {};
+      let total = 0;
+      recs.forEach(r => {
+        if (!p.test(r[0])) return;
+        const label = r[gi] || '(kosong)';
+        const key = label.toLowerCase();
+        (map[key] = map[key] || { label: label, n: 0 }).n++;
+        total++;
+      });
+
+      let items = Object.keys(map).map(k => map[k]).sort((a, b) => b.n - a.n);
+      if (items.length > 8) {
+        const rest = items.slice(7).reduce((s, x) => s + x.n, 0);
+        items = items.slice(0, 7).concat([{ label: 'Lain-lain', n: rest, other: true }]);
+      }
+      items.forEach((x, i) => {
+        let c = PIE_COLORS[i % PIE_COLORS.length];
+        if (gk === 'kep') { const d = KEP_DEF.find(k => k.key === x.label.toLowerCase()); if (d) c = d.color; }
+        x.color = x.other ? '#94a3b8' : c;
+      });
+
+      $('pieTotal').innerText = total + ' komplain';
+      $('pieEmpty').classList.toggle('hidden', total > 0);
+      if (CH.pie) { CH.pie.destroy(); CH.pie = null; }
+      if (total && typeof Chart !== 'undefined') {
+        CH.pie = new Chart($('cvPie'), {
+          type: 'pie',
+          data: {
+            labels: items.map(x => x.label),
+            datasets: [{ data: items.map(x => x.n), backgroundColor: items.map(x => x.color), borderColor: '#fff', borderWidth: 2 }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: { callbacks: { label: c => ` ${c.label}: ${c.parsed} (${Math.round(c.parsed / total * 100)}%)` } }
+            }
+          }
+        });
+      }
+
+      $('pieLegend').innerHTML = items.map(x =>
+        `<li class="flex items-center gap-2">
+          <span class="w-3 h-3 rounded-sm shrink-0" style="background:${x.color}"></span>
+          <span class="flex-1 truncate text-slate-700" title="${esc(x.label)}">${esc(x.label)}</span>
+          <span class="font-semibold text-slate-800">${x.n}</span>
+          <span class="w-10 text-right text-slate-400">${Math.round(x.n / total * 100)}%</span>
+        </li>`).join('');
+
+      $('pieNote').innerHTML = total
+        ? `Terbanyak: <b>${esc(items[0].label)}</b>, ${items[0].n} dari ${total} komplain (${Math.round(items[0].n / total * 100)}%).`
+        : '';
+    }
+
+    function drawBar(recs, p) {
+      const view = $('chBarView').value;
+      const kepSlot = v => { const i = KEP_DEF.findIndex(d => d.key === String(v).toLowerCase()); return i === -1 ? 3 : i; };
+      let labels = [], counts = [[], [], [], []], horizontal = false, title = '', note = '', names = null;
+
+      const init = n => { labels.length = n; counts = [0, 1, 2, 3].map(() => new Array(n).fill(0)); };
+
+      if (view === 'harian') {
+        let days = [];
+        if (p.mode === 'date') {
+          for (let d = p.from; d <= p.to; d = addDays(d, 1)) days.push(d);
+          title = 'Komplain per hari: ' + p.label;
+        } else {
+          const n = new Date(p.year, p.month + 1, 0).getDate();
+          days = Array.from({ length: n }, (_, i) => p.ym + '-' + String(i + 1).padStart(2, '0'));
+          title = 'Komplain per hari: ' + BULAN_FULL[p.month] + ' ' + p.year;
+        }
+        labels = days.map(d => p.mode === 'date' ? d.slice(8, 10) + '/' + d.slice(5, 7) : String(Number(d.slice(8, 10))));
+        const dayIdx = {};
+        days.forEach((d, i) => { dayIdx[d] = i; });
+        init(days.length);
+        recs.forEach(r => { const i = dayIdx[r[0]]; if (i !== undefined) counts[kepSlot(r[5])][i]++; });
+      } else if (view === 'bulanan') {
+        const ABBR = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+        const months = [];
+        if (p.mode === 'date') {
+          let y = Number(p.from.slice(0, 4)), m = Number(p.from.slice(5, 7)) - 1;
+          const ey = Number(p.to.slice(0, 4)), em = Number(p.to.slice(5, 7)) - 1;
+          while (y < ey || (y === ey && m <= em)) { months.push([y, m]); if (++m > 11) { m = 0; y++; } }
+          title = 'Komplain per bulan: ' + p.label;
+        } else {
+          for (let m = 0; m < 12; m++) months.push([p.year, m]);
+          title = 'Komplain per bulan: ' + p.year;
+        }
+        const mIdx = {};
+        months.forEach((x, i) => { mIdx[x[0] + '-' + String(x[1] + 1).padStart(2, '0')] = i; });
+        labels = months.map(x => ABBR[x[1]] + (p.mode === 'date' ? ' ' + String(x[0]).slice(2) : ''));
+        names = months.map(x => BULAN_FULL[x[1]] + (p.mode === 'date' ? ' ' + x[0] : ''));
+        init(months.length);
+        recs.forEach(r => {
+          if (p.mode === 'date' && !p.test(r[0])) return;
+          const i = mIdx[r[0].slice(0, 7)];
+          if (i !== undefined) counts[kepSlot(r[5])][i]++;
+        });
+      } else {
+        horizontal = true;
+        const map = {};
+        recs.forEach(r => {
+          if (!p.test(r[0])) return;
+          const name = r[4] || '(kosong)';
+          const o = (map[name.toLowerCase()] = map[name.toLowerCase()] || { label: name, c: [0, 0, 0, 0], t: 0 });
+          o.c[kepSlot(r[5])]++; o.t++;
+        });
+        const top = Object.keys(map).map(k => map[k]).sort((a, b) => b.t - a.t).slice(0, 10);
+        labels = top.map(x => x.label);
+        counts = [0, 1, 2, 3].map(s => top.map(x => x.c[s]));
+        title = 'Komplain per penanggung jawab: ' + p.label;
+      }
+
+      const totals = labels.map((_, i) => counts.reduce((s, c) => s + c[i], 0));
+      const sum = totals.reduce((a, b) => a + b, 0);
+      $('barTitle').innerText = title;
+      $('barTotal').innerText = sum + ' komplain';
+      $('barEmpty').classList.toggle('hidden', sum > 0);
+
+      if (sum) {
+        const max = Math.max.apply(null, totals);
+        const at = totals.indexOf(max);
+        if (view === 'harian') note = `Hari tersibuk: tanggal <b>${labels[at]}</b> (${max} komplain).`;
+        else if (view === 'bulanan') note = `Bulan tersibuk: <b>${names[at]}</b> (${max} komplain).`;
+        else note = `Beban terbanyak: <b>${esc(labels[at])}</b> (${max} komplain). Warna menunjukkan tingkat kepentingan.`;
+      }
+      $('barNote').innerHTML = note;
+
+      if (CH.bar) { CH.bar.destroy(); CH.bar = null; }
+      if (!sum || typeof Chart === 'undefined') return;
+
+      const defs = KEP_DEF.concat([{ label: 'Lainnya', color: '#94a3b8' }]);
+      const datasets = defs
+        .map((d, i) => ({ label: d.label, data: counts[i], backgroundColor: d.color, borderRadius: 3, maxBarThickness: 28 }))
+        .filter((d, i) => i < 3 || d.data.some(v => v > 0));
+
+      CH.bar = new Chart($('cvBar'), {
+        type: 'bar',
+        data: { labels: labels, datasets: datasets },
+        options: {
+          indexAxis: horizontal ? 'y' : 'x',
+          responsive: true, maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true, grid: { display: horizontal }, ticks: { precision: 0 } },
+            y: { stacked: true, beginAtZero: true, grid: { display: !horizontal }, ticks: { precision: 0 } }
+          },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+            tooltip: { mode: 'index', intersect: false }
+          }
+        }
+      });
+    }
+
+    /* ---------- TOAST ---------- */
+    function showToast(message, type = 'info') {
+      const container = $('toastContainer');
+      const toast = document.createElement('div');
+      const bg = { success: 'bg-emerald-600 text-white', error: 'bg-rose-600 text-white', info: 'bg-slate-800 text-white' };
+      const icon = { success: 'fa-circle-check', error: 'fa-circle-xmark', info: 'fa-circle-info' };
+      toast.className = `p-4 rounded-xl shadow-xl ${bg[type] || bg.info} flex items-center gap-3 text-sm font-medium transition-all duration-300 transform pointer-events-auto max-w-sm`;
+      toast.innerHTML = `<i class="fa-solid ${icon[type] || icon.info} text-lg"></i><span>${esc(message)}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 4500);
+    }
+
+    /* ---------- START ---------- */
+    window.addEventListener('DOMContentLoaded', () => {
+      startClock();
+      $('fWaktu').value = nowLocalValue();
+      $('fTs').value = nowLocalValue();
+      setRangeToMonth(nowLocalValue().slice(0, 7));
+      loadSheetUrls();
+      loadOptions();
+      loadStats();
+      initCharts();
+      setTab('keluhan');
+      // pembaruan otomatis: berhenti saat tab browser tidak terlihat, langsung memuat saat dibuka kembali
+      setInterval(autoRefresh, AUTO_MS);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) autoRefresh(); });
+    });
+  </script>
+</body>
+</html>
