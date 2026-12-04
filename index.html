@@ -57,7 +57,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbzhvjtMGsBHmcC4bDWq100d
         if (name === 'withFailureHandler') return function (f) { return runner(ok, f); };
         return function () {
           var args = Array.prototype.slice.call(arguments);
-          var password = getPassword();
+          var password = '';
           fetch(API_URL, {
             method: 'POST',
             // text/plain agar tidak kena preflight CORS di Apps Script
